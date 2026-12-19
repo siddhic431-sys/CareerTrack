@@ -4,8 +4,11 @@ const {
   getApplications,
   getApplicationStats,
   getApplicationAnalytics,
+  getBoard,
   getApplicationById,
+  getApplicationHistoryById,
   updateApplication,
+  updateApplicationStatus,
   deleteApplication,
 } = require("../controllers/applicationController");
 const { requireAuth } = require("../middleware/authMiddleware");
@@ -13,6 +16,7 @@ const {
   validateObjectId,
   validateCreateApplication,
   validateUpdateApplication,
+  validateStatusUpdate,
 } = require("../middleware/validateApplication");
 
 const router = express.Router();
@@ -23,11 +27,15 @@ router.use(requireAuth);
 // Register static routes BEFORE "/:id" so they are never treated as an ID param
 router.get("/stats", getApplicationStats);
 router.get("/analytics", getApplicationAnalytics);
+router.get("/board", getBoard);
 
 router
   .route("/")
   .get(getApplications)
   .post(validateCreateApplication, createApplication);
+
+router.patch("/:id/status", validateObjectId, validateStatusUpdate, updateApplicationStatus);
+router.get("/:id/history", validateObjectId, getApplicationHistoryById);
 
 router
   .route("/:id")

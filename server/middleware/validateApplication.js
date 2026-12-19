@@ -207,9 +207,83 @@ const validateUpdateApplication = (req, _res, next) => {
   }
 };
 
+const ALLOWED_STATUS_SOURCES = Object.freeze(["kanban", "status_api", "edit"]);
+
+/**
+ * Validates PATCH /api/applications/:id/status strictly (prevents mass assignment & client timestamps).
+ */
+const validateStatusUpdate = (req, _res, next) => {
+  if (!isPlainObject(req.body)) {
+    return next(createValidationError("Request body must be a JSON object"));
+  }
+
+  const { status, expectedStatus, expectedVersion, source } = req.body;
+  const details = [];
+  const sanitized = {};
+
+  if (typeof status !== "string" || !APPLICATION_STATUSES.includes(status.trim())) {
+    details.push({
+      field: "status",
+      message: `Allowed values: ${APPLICATION_STATUSES.join(", ")}`,
+    });
+  } else {
+    sanitized.status = status.trim();
+  }
+
+  if (expectedStatus !== undefined) {
+    if (
+      typeof expectedStatus !== "string" ||
+      !APPLICATION_STATUSES.includes(expectedStatus.trim())
+    ) {
+      details.push({
+        field: "expectedStatus",
+        message: `Allowed values: ${APPLICATION_STATUSES.join(", ")}`,
+      });
+    } else {
+      sanitized.expectedStatus = expectedStatus.trim();
+    }
+  }
+
+  if (expectedVersion !== undefined) {
+    if (
+      typeof expectedVersion !== "number" ||
+      !Number.isInteger(expectedVersion) ||
+      expectedVersion < 0
+    ) {
+      details.push({
+        field: "expectedVersion",
+        message: "expectedVersion must be a non-negative integer",
+      });
+    } else {
+      sanitized.expectedVersion = expectedVersion;
+    }
+  }
+
+  if (source !== undefined) {
+    if (typeof source !== "string" || !ALLOWED_STATUS_SOURCES.includes(source.trim())) {
+      details.push({
+        field: "source",
+        message: `Allowed values: ${ALLOWED_STATUS_SOURCES.join(", ")}`,
+      });
+    } else {
+      sanitized.source = source.trim();
+    }
+  } else {
+    sanitized.source = "status_api";
+  }
+
+  if (details.length > 0) {
+    return next(createValidationError("Validation failed", details));
+  }
+
+  req.sanitizedBody = sanitized;
+  return next();
+};
+
 module.exports = {
   ALLOWED_FIELDS,
   validateObjectId,
   validateCreateApplication,
   validateUpdateApplication,
+  validateStatusUpdate,
 };

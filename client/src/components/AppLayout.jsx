@@ -13,6 +13,7 @@ import { Toast } from './Toast'
 const ROUTE_TITLES = {
   '/dashboard': 'Dashboard',
   '/applications': 'Applications',
+  '/kanban': 'Kanban Board',
   '/analytics': 'Analytics',
   '/settings': 'Settings',
 }
@@ -29,6 +30,7 @@ export function AppLayout() {
   // Shared Add / Edit modal
   const [formOpen, setFormOpen] = useState(false)
   const [editingApp, setEditingApp] = useState(null)
+  const [defaultNewStatus, setDefaultNewStatus] = useState('Saved')
 
   // Shared Detail modal (fetches live full record via GET /api/applications/:id)
   const [detailTargetId, setDetailTargetId] = useState(null)
@@ -85,8 +87,11 @@ export function AppLayout() {
     detailState.key === detailKey && detailState.data ? detailState.data : detailSeed
   const detailError = detailLoading ? '' : detailState.error
 
-  const openAddModal = useCallback(() => {
+  const openAddModal = useCallback((preselectedStatus) => {
     setEditingApp(null)
+    setDefaultNewStatus(
+      typeof preselectedStatus === 'string' && preselectedStatus ? preselectedStatus : 'Saved',
+    )
     setFormOpen(true)
   }, [])
 
@@ -100,6 +105,7 @@ export function AppLayout() {
   const closeFormModal = useCallback(() => {
     setFormOpen(false)
     setEditingApp(null)
+    setDefaultNewStatus('Saved')
   }, [])
 
   const handleFormSubmit = useCallback(
@@ -216,8 +222,9 @@ export function AppLayout() {
 
       {formOpen && (
         <ApplicationFormModal
-          key={editingApp?._id || 'new'}
+          key={editingApp?._id || `new-${defaultNewStatus}`}
           application={editingApp}
+          initialStatus={defaultNewStatus}
           onClose={closeFormModal}
           onSubmit={handleFormSubmit}
         />

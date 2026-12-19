@@ -125,6 +125,11 @@ const jobApplicationSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    statusVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   {
     timestamps: true,

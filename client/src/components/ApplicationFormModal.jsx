@@ -24,10 +24,12 @@ function FieldError({ id, message }) {
   )
 }
 
-export function ApplicationFormModal({ application, onClose, onSubmit }) {
+export function ApplicationFormModal({ application, initialStatus = 'Saved', onClose, onSubmit }) {
   const isEditing = Boolean(application?._id)
   const [values, setValues] = useState(() =>
-    application ? applicationToFormState(application) : EMPTY_APPLICATION_FORM,
+    application
+      ? applicationToFormState(application)
+      : { ...EMPTY_APPLICATION_FORM, status: initialStatus || 'Saved' },
   )
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')

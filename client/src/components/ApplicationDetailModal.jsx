@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { applicationsApi } from '../services/applications'
 import { formatDate, formatDateTime, isSafeHttpUrl } from '../utils/format'
 import {
   AlertCircleIcon,
@@ -11,6 +12,7 @@ import {
   TrashIcon,
 } from './Icons'
 import { StatusBadge, WorkModeBadge } from './StatusBadge'
+import { StatusTimeline } from './StatusTimeline'
 
 function DetailItem({ label, children }) {
   return (
@@ -39,6 +41,33 @@ export function ApplicationDetailModal({
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isOpen, onClose])
+
+  const historyKey = isOpen && application?._id ? `${application._id}|${application.statusVersion ?? 0}` : null
+  const [historyState, setHistoryState] = useState({ key: null, data: null, error: '' })
+
+  useEffect(() => {
+    if (!historyKey || !application?._id) return undefined
+    const controller = new AbortController()
+    const currentKey = historyKey
+
+    applicationsApi
+      .getHistory(application._id, { signal: controller.signal })
+      .then((res) => setHistoryState({ key: currentKey, data: res.data, error: '' }))
+      .catch((err) => {
+        if (err?.name === 'AbortError' || err?.status === 401) return
+        setHistoryState({
+          key: currentKey,
+          data: null,
+          error: err?.message || 'Unable to load status history.',
+        })
+      })
+
+    return () => controller.abort()
+  }, [historyKey, application?._id])
+
+  const historyLoading = Boolean(historyKey) && historyState.key !== historyKey
+  const historyData = historyState.key === historyKey ? historyState.data : null
+  const historyError = historyLoading ? '' : historyState.error
 
   if (!isOpen) return null
 
@@ -178,6 +207,12 @@ export function ApplicationDetailModal({
                     )}
                   </div>
                 </div>
+
+                <StatusTimeline
+                  history={historyData}
+                  loading={historyLoading}
+                  error={historyError}
+                />
 
                 <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-slate-100 pt-3 text-xs text-slate-400 tabular-nums">
                   <span>Added: {formatDateTime(application.createdAt)}</span>

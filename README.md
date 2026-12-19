@@ -149,6 +149,7 @@ npm run dev
 | `/register` | Public only | Account creation form with password match & 72-byte validation |
 | `/dashboard` | Protected | Personalized dashboard overview, KPIs, 7d/30d chart, recent apps & follow-ups |
 | `/applications` | Protected | Dedicated search, filter, sort, pagination & full CRUD management |
+| `/kanban` | Protected | Drag-and-drop Kanban board with keyboard/menu movement & per-column loading |
 | `/analytics` | Protected | Advanced analytics, date filters, weekly goal, insights & follow-up overview |
 | `/settings` | Protected | Account security & live backend connection status |
 | `*` | Redirect | Unknown routes redirect cleanly to `/dashboard` or `/login` |
@@ -189,6 +190,9 @@ Protected endpoints authenticate via the **`ct_access` HttpOnly cookie** (sent a
 | `GET` | `/api/applications/stats` | Aggregated counts, 30d activity, upcoming follow-ups & `positiveOutcomeRate` |
 | `GET` | `/api/applications/analytics` | Owner-scoped analytics (`range=7d\|30d\|90d\|all\|custom`, `startDate`, `endDate`) |
 | `GET` | `/api/applications` | List the authenticated user's applications (`search`, `status`, `workMode`, `sortBy`, `order`, `page`, `limit`) |
+| `GET` | `/api/applications/board` | Owner-scoped Kanban columns with total counts & bounded card lists (plus per-column `Load More`) |
+| `GET` | `/api/applications/:id/history` | Owner-scoped status transition timeline for an application |
+| `PATCH` | `/api/applications/:id/status` | Concurrency-safe status update (`expectedStatus`, `expectedVersion`, `source`; CSRF required) |
 | `GET` | `/api/applications/:id` | Fetch a single owned application (`404` if missing or owned by another user) |
 | `POST` | `/api/applications` | Create a new application (server assigns `owner` from authenticated session) |
 | `PATCH` | `/api/applications/:id` | Update allowlisted fields on an owned application (`owner` cannot be changed) |
@@ -208,6 +212,13 @@ Responses follow a consistent envelope:
 - Every `/api/applications` query and aggregation is scoped to `req.user.id`; cross-user ID lookups return `404` to avoid disclosing record existence.
 - API validation strips unknown properties (including client-supplied `owner` fields) to prevent mass assignment and enforces strict 24-character hex ObjectIds.
 - Job URLs only accept `http://` and `https://` protocols on both backend and frontend.
+
+## Kanban Board & Status Transition History
+
+- **Drag-and-drop + Accessible Alternatives:** Built with `@dnd-kit/core` supporting pointer, touch, and keyboard navigation (`DragOverlay`, screen-reader announcements, cancelled-drag restore). Every card also provides a **Move** dropdown menu so users can change status without dragging.
+- **Status History Collection (`status_history`):** Stored in a dedicated owner-scoped MongoDB collection (avoiding unbounded embedded arrays). Events capture `application`, `owner`, `fromStatus`, `toStatus`, `source` (`created`, `edit`, `kanban`, `status_api`, `baseline`), `isBaseline`, and server-generated `transitionedAt`. Deleting an application automatically removes its history records.
+- **Optimistic Concurrency:** `JobApplication.statusVersion` increments atomically on every real status change. Stale concurrent updates return `409 Conflict` with the latest server status/version, rolling back the board UI and refreshing cleanly. Dropping a card into its current column is a no-op (zero duplicate history events).
+- **Legacy Compatibility:** Existing applications created before transition tracking record an honest `baseline` snapshot on their first status change (using the actual initialization timestamp — never fabricated earlier dates). Historical conversion-funnel analytics can safely build on genuine transition records collected going forward.
 
 ## Analytics Metrics, Definitions & Limitations
 

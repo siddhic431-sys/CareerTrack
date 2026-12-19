@@ -4,6 +4,7 @@ const {
   WORK_MODES,
   APPLICATION_STATUSES,
 } = require("../models/JobApplication");
+const { StatusHistory } = require("../models/StatusHistory");
 const {
   DAY_MS,
   formatShortUtc,
@@ -14,6 +15,11 @@ const {
   toIsoDateKey,
   buildSmartInsights,
 } = require("../utils/analytics");
+const {
+  fetchApplicationHistory,
+  recordInitialHistory,
+  transitionApplicationAtomic,
+} = require("../utils/statusHistory");
 
 const ALLOWED_SORT_FIELDS = Object.freeze([
   "createdAt",
@@ -65,13 +71,15 @@ const parsePositiveInt = (raw, defaultValue, { min = 1, max = Infinity, field })
 
 /**
  * POST /api/applications
- * Creates a new job application owned by the authenticated user.
+ * Creates a new job application owned by the authenticated user and records its initial status event.
  */
 const createApplication = async (req, res) => {
   const application = await JobApplication.create({
     ...req.sanitizedBody,
     owner: req.user.id,
   });
+
+  await recordInitialHistory(application);
 
   return res.status(201).json({
     success: true,
@@ -722,10 +730,238 @@ const getApplicationById = async (req, res) => {
 };
 
 /**
+ * GET /api/applications/board
+ * Owner-scoped Kanban board endpoint returning all canonical columns with total counts
+ * and bounded card lists (plus optional per-column pagination via status + offset).
+ */
+const BOARD_SORT_FIELDS = Object.freeze(["updatedAt", "appliedDate", "createdAt"]);
+const DEFAULT_BOARD_LIMIT = 25;
+const MAX_BOARD_LIMIT = 50;
+
+const getBoard = async (req, res) => {
+  const { search, workMode, sortBy = "updatedAt", order = "desc", status: targetStatus } = req.query;
+
+  const baseFilter = { owner: new mongoose.Types.ObjectId(req.user.id) };
+
+  if (typeof search === "string" && search.trim()) {
+    const pattern = new RegExp(escapeRegex(search.trim()), "i");
+    baseFilter.$or = [{ company: pattern }, { role: pattern }];
+  }
+
+  if (workMode !== undefined && workMode !== "") {
+    if (typeof workMode !== "string" || !WORK_MODES.includes(workMode.trim())) {
+      throw createHttpError(400, "Invalid workMode filter", [
+        { field: "workMode", message: `Allowed values: ${WORK_MODES.join(", ")}` },
+      ]);
+    }
+    baseFilter.workMode = workMode.trim();
+  }
+
+  if (typeof sortBy !== "string" || !BOARD_SORT_FIELDS.includes(sortBy.trim())) {
+    throw createHttpError(400, "Invalid sortBy parameter", [
+      { field: "sortBy", message: `Allowed values: ${BOARD_SORT_FIELDS.join(", ")}` },
+    ]);
+  }
+
+  const normalizedOrder = typeof order === "string" ? order.trim().toLowerCase() : "";
+  if (normalizedOrder !== "asc" && normalizedOrder !== "desc") {
+    throw createHttpError(400, "Invalid order parameter", [
+      { field: "order", message: 'Allowed values: "asc", "desc"' },
+    ]);
+  }
+
+  const limitPerColumn = parsePositiveInt(req.query.limitPerColumn, DEFAULT_BOARD_LIMIT, {
+    min: 1,
+    max: MAX_BOARD_LIMIT,
+    field: "limitPerColumn",
+  });
+
+  const sortDirection = normalizedOrder === "asc" ? 1 : -1;
+  const sort = { [sortBy.trim()]: sortDirection, _id: sortDirection };
+
+  // Single-column "Load More" pagination mode
+  if (targetStatus !== undefined && targetStatus !== "") {
+    if (typeof targetStatus !== "string" || !APPLICATION_STATUSES.includes(targetStatus.trim())) {
+      throw createHttpError(400, "Invalid status parameter", [
+        { field: "status", message: `Allowed values: ${APPLICATION_STATUSES.join(", ")}` },
+      ]);
+    }
+    const statusKey = targetStatus.trim();
+    const offset =
+      req.query.offset === undefined || req.query.offset === ""
+        ? 0
+        : parsePositiveInt(req.query.offset, 0, { min: 0, field: "offset" });
+
+    const colFilter = { ...baseFilter, status: statusKey };
+    const [items, total] = await Promise.all([
+      JobApplication.find(colFilter).sort(sort).skip(offset).limit(limitPerColumn).lean(),
+      JobApplication.countDocuments(colFilter),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        status: statusKey,
+        total,
+        offset,
+        items,
+        hasMore: offset + items.length < total,
+      },
+    });
+  }
+
+  // Full board load via single owner-scoped aggregation
+  const facets = {};
+  for (const status of APPLICATION_STATUSES) {
+    facets[`count_${status}`] = [
+      { $match: { status } },
+      { $count: "count" },
+    ];
+    facets[`items_${status}`] = [
+      { $match: { status } },
+      { $sort: sort },
+      { $limit: limitPerColumn },
+    ];
+  }
+
+  const [aggResult] = await JobApplication.aggregate([{ $match: baseFilter }, { $facet: facets }]);
+
+  const columns = APPLICATION_STATUSES.map((status) => {
+    const total = aggResult?.[`count_${status}`]?.[0]?.count || 0;
+    const items = aggResult?.[`items_${status}`] || [];
+    return {
+      status,
+      total,
+      loaded: items.length,
+      hasMore: items.length < total,
+      items,
+    };
+  });
+
+  const totalApplications = columns.reduce((sum, col) => sum + col.total, 0);
+
+  return res.status(200).json({
+    success: true,
+    data: {
+      columns,
+      limitPerColumn,
+      totalApplications,
+    },
+  });
+};
+
+/**
+ * PATCH /api/applications/:id/status
+ * Dedicated concurrency-safe status update endpoint recording transition history.
+ */
+const updateApplicationStatus = async (req, res) => {
+  const { status, expectedStatus, expectedVersion, source } = req.sanitizedBody;
+
+  const result = await transitionApplicationAtomic({
+    appId: req.params.id,
+    ownerId: req.user.id,
+    toStatus: status,
+    expectedStatus,
+    expectedVersion,
+    source,
+  });
+
+  if (result.kind === "not_found") {
+    throw createHttpError(404, "Job application not found");
+  }
+
+  if (result.kind === "conflict") {
+    const error = createHttpError(
+      409,
+      "This application was updated elsewhere. Please refresh to see the latest status."
+    );
+    error.data = {
+      currentStatus: result.current.status,
+      currentVersion:
+        typeof result.current.statusVersion === "number" ? result.current.statusVersion : 0,
+    };
+    return res.status(409).json({
+      success: false,
+      message: error.message,
+      data: error.data,
+    });
+  }
+
+  if (result.kind === "unchanged") {
+    return res.status(200).json({
+      success: true,
+      unchanged: true,
+      message: "Status unchanged",
+      data: result.application,
+      historyEvent: null,
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    unchanged: false,
+    message: `Status updated to ${status}`,
+    data: result.application,
+    historyEvent: result.event || null,
+  });
+};
+
+/**
+ * GET /api/applications/:id/history
+ * Returns owner-scoped status transition timeline for an application.
+ */
+const getApplicationHistoryById = async (req, res) => {
+  const history = await fetchApplicationHistory(req.params.id, req.user.id);
+  if (!history) {
+    throw createHttpError(404, "Job application not found");
+  }
+
+  return res.status(200).json({
+    success: true,
+    data: history,
+  });
+};
+
+/**
  * PATCH /api/applications/:id
- * Updates allowlisted fields on an application owned by the authenticated user.
+ * Updates allowlisted fields on an owned application and records status history if status changed.
  */
 const updateApplication = async (req, res) => {
+  const hasStatus = Object.prototype.hasOwnProperty.call(req.sanitizedBody, "status");
+
+  if (hasStatus) {
+    const { status, ...otherFields } = req.sanitizedBody;
+    const result = await transitionApplicationAtomic({
+      appId: req.params.id,
+      ownerId: req.user.id,
+      toStatus: status,
+      source: "edit",
+      extraSet: otherFields,
+    });
+
+    if (result.kind === "not_found") {
+      throw createHttpError(404, "Job application not found");
+    }
+
+    if (result.kind === "conflict") {
+      return res.status(409).json({
+        success: false,
+        message: "This application was updated elsewhere. Please refresh and try again.",
+        data: {
+          currentStatus: result.current.status,
+          currentVersion:
+            typeof result.current.statusVersion === "number" ? result.current.statusVersion : 0,
+        },
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Application updated successfully",
+      data: result.application,
+    });
+  }
+
   const updated = await JobApplication.findOneAndUpdate(
     { _id: req.params.id, owner: req.user.id },
     { $set: req.sanitizedBody },
@@ -745,7 +981,7 @@ const updateApplication = async (req, res) => {
 
 /**
  * DELETE /api/applications/:id
- * Deletes a job application owned by the authenticated user.
+ * Deletes an owned application and removes all associated status history records (no orphans).
  */
 const deleteApplication = async (req, res) => {
   const deleted = await JobApplication.findOneAndDelete({
@@ -756,6 +992,11 @@ const deleteApplication = async (req, res) => {
   if (!deleted) {
     throw createHttpError(404, "Job application not found");
   }
+
+  await StatusHistory.deleteMany({
+    application: deleted._id,
+    owner: req.user.id,
+  });
 
   return res.status(200).json({
     success: true,
@@ -769,7 +1010,10 @@ module.exports = {
   getApplications,
   getApplicationStats,
   getApplicationAnalytics,
+  getBoard,
   getApplicationById,
+  getApplicationHistoryById,
   updateApplication,
+  updateApplicationStatus,
   deleteApplication,
 };
