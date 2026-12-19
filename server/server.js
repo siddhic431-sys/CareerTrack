@@ -3,8 +3,10 @@ const cors = require("cors");
 require("dotenv").config();
 
 const { connectDB, disconnectDB, getDbStatus } = require("./config/db");
+const { getJwtConfig } = require("./config/auth");
 const { notFoundHandler, errorHandler } = require("./middleware/errorHandler");
 const applicationRoutes = require("./routes/applicationRoutes");
+const authRoutes = require("./routes/authRoutes");
 
 const app = express();
 app.disable("x-powered-by");
@@ -57,6 +59,9 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// Authentication API routes
+app.use("/api/auth", authRoutes);
+
 // Application CRUD API routes
 app.use("/api/applications", applicationRoutes);
 
@@ -107,6 +112,8 @@ process.on("uncaughtException", (error) => {
 
 const startServer = async () => {
   try {
+    // Validate required JWT configuration before accepting requests
+    getJwtConfig();
     await connectDB();
 
     server = app.listen(PORT, () => {
@@ -114,7 +121,8 @@ const startServer = async () => {
         `Server running on port ${PORT} (env: ${process.env.NODE_ENV || "development"})`
       );
     });
-  } catch (_error) {
+  } catch (error) {
+    console.error("Server startup aborted:", error.message);
     process.exit(1);
   }
 };
