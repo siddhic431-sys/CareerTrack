@@ -130,18 +130,23 @@ describe(
 
       // Invalid status & ID checks
       assert.equal(
-        (await req(jarA, "PATCH", "/api/applications/bad-id/status", { body: { status: "Applied" } })).status,
+        (await req(jarA, "PATCH", "/api/applications/bad-id/status", { body: { status: "Applied", expectedVersion: 0 } })).status,
         400
       );
 
-      // 1. Create -> initial history event recorded
-      const created = await req(jarA, "POST", "/api/applications", {
+      // Missing concurrency guard rejected with 400 (cannot bypass stale-update protection)
+      const createdCheckGuard = await req(jarA, "POST", "/api/applications", {
         body: { company: "Board Co", role: "FE Eng", status: "Saved", workMode: "Remote" },
       });
-      assert.equal(created.status, 201);
-      const appId = created.json.data._id;
+      assert.equal(createdCheckGuard.status, 201);
+      const appId = createdCheckGuard.json.data._id;
       createdAppIds.push(appId);
-      assert.equal(created.json.data.statusVersion, 0);
+      assert.equal(createdCheckGuard.json.data.statusVersion, 0);
+
+      assert.equal(
+        (await req(jarA, "PATCH", `/api/applications/${appId}/status`, { body: { status: "Applied" } })).status,
+        400
+      );
 
       const hist1 = await req(jarA, "GET", `/api/applications/${appId}/history`);
       assert.equal(hist1.status, 200);
@@ -153,13 +158,13 @@ describe(
 
       // Invalid status rejected
       const badStatus = await req(jarA, "PATCH", `/api/applications/${appId}/status`, {
-        body: { status: "Hired" },
+        body: { status: "Hired", expectedVersion: 0 },
       });
       assert.equal(badStatus.status, 400);
 
       // Cross-user status update & history access return 404
       assert.equal(
-        (await req(jarB, "PATCH", `/api/applications/${appId}/status`, { body: { status: "Applied" } })).status,
+        (await req(jarB, "PATCH", `/api/applications/${appId}/status`, { body: { status: "Applied", expectedVersion: 0 } })).status,
         404
       );
       assert.equal((await req(jarB, "GET", `/api/applications/${appId}/history`)).status, 404);

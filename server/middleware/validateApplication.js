@@ -272,6 +272,14 @@ const validateStatusUpdate = (req, _res, next) => {
     sanitized.source = "status_api";
   }
 
+  // Prevent stale clients from silently bypassing optimistic concurrency protection
+  if (expectedStatus === undefined && expectedVersion === undefined) {
+    details.push({
+      field: "expectedVersion",
+      message: "Provide expectedVersion or expectedStatus to prevent stale overwrites",
+    });
+  }
+
   if (details.length > 0) {
     return next(createValidationError("Validation failed", details));
   }

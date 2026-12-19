@@ -20,6 +20,7 @@ const {
   recordInitialHistory,
   transitionApplicationAtomic,
 } = require("../utils/statusHistory");
+const { withTransaction } = require("../utils/transaction");
 
 const ALLOWED_SORT_FIELDS = Object.freeze([
   "createdAt",
@@ -71,15 +72,17 @@ const parsePositiveInt = (raw, defaultValue, { min = 1, max = Infinity, field })
 
 /**
  * POST /api/applications
- * Creates a new job application owned by the authenticated user and records its initial status event.
+ * Creates a new job application and its initial status event atomically in a transaction.
  */
 const createApplication = async (req, res) => {
-  const application = await JobApplication.create({
-    ...req.sanitizedBody,
-    owner: req.user.id,
+  const application = await withTransaction(async (session) => {
+    const [created] = await JobApplication.create(
+      [{ ...req.sanitizedBody, owner: req.user.id }],
+      { session }
+    );
+    await recordInitialHistory(created, session);
+    return created;
   });
-
-  await recordInitialHistory(application);
 
   return res.status(201).json({
     success: true,
@@ -981,22 +984,28 @@ const updateApplication = async (req, res) => {
 
 /**
  * DELETE /api/applications/:id
- * Deletes an owned application and removes all associated status history records (no orphans).
+ * Deletes an owned application and all associated status history atomically in a transaction.
  */
 const deleteApplication = async (req, res) => {
-  const deleted = await JobApplication.findOneAndDelete({
-    _id: req.params.id,
-    owner: req.user.id,
-  }).lean();
+  const deleted = await withTransaction(async (session) => {
+    const removed = await JobApplication.findOneAndDelete(
+      { _id: req.params.id, owner: req.user.id },
+      { session }
+    ).lean();
+
+    if (!removed) return null;
+
+    await StatusHistory.deleteMany(
+      { application: removed._id, owner: req.user.id },
+      { session }
+    );
+
+    return removed;
+  });
 
   if (!deleted) {
     throw createHttpError(404, "Job application not found");
   }
-
-  await StatusHistory.deleteMany({
-    application: deleted._id,
-    owner: req.user.id,
-  });
 
   return res.status(200).json({
     success: true,
