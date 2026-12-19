@@ -2,6 +2,11 @@
  * Reusable HTTP client for the CareerTrack backend API.
  * Uses VITE_API_URL when explicitly set, otherwise defaults to '/api'
  * so the Vite dev proxy forwards requests to the backend server.
+ *
+ * Security note: Bearer JWTs are stored strictly in module memory — never in
+ * localStorage/sessionStorage and never logged. A full page refresh clears the
+ * token and requires signing in again. For production hardening, migrating to
+ * HttpOnly, Secure, SameSite cookie-based sessions is recommended.
  */
 
 const rawBaseUrl = import.meta.env?.VITE_API_URL
@@ -9,6 +14,23 @@ export const API_BASE_URL = (rawBaseUrl && rawBaseUrl.trim() ? rawBaseUrl.trim()
   /\/+$/,
   '',
 )
+
+let authToken = null
+let unauthorizedHandler = null
+
+export const setAuthToken = (token) => {
+  authToken = typeof token === 'string' && token.trim() ? token.trim() : null
+}
+
+export const clearAuthToken = () => {
+  authToken = null
+}
+
+export const getAuthToken = () => authToken
+
+export const setUnauthorizedHandler = (handler) => {
+  unauthorizedHandler = typeof handler === 'function' ? handler : null
+}
 
 export class ApiError extends Error {
   constructor(message, { status = 0, details = null, data = null, isNetworkError = false } = {}) {
@@ -52,11 +74,19 @@ const parseResponseBody = async (response) => {
   return text || null
 }
 
-const request = async (endpoint, { method = 'GET', body, params, headers, signal } = {}) => {
+const request = async (
+  endpoint,
+  { method = 'GET', body, params, headers, signal, skipAuth = false } = {},
+) => {
   const url = buildUrl(endpoint, params)
   const requestHeaders = {
     Accept: 'application/json',
     ...headers,
+  }
+
+  const usedToken = !skipAuth ? authToken : null
+  if (usedToken) {
+    requestHeaders.Authorization = `Bearer ${usedToken}`
   }
 
   const fetchOptions = {
@@ -98,11 +128,25 @@ const request = async (endpoint, { method = 'GET', body, params, headers, signal
       `Request failed with status ${response.status}`
     const details = data && typeof data === 'object' ? data.details || null : null
 
-    throw new ApiError(message, {
+    const apiError = new ApiError(message, {
       status: response.status,
       details,
       data,
     })
+
+    // Only treat 401 as session expiration for authenticated requests that actually carried a token
+    // Ignore stale 401s from a previously cleared/replaced token and never fire on login/register
+    if (
+      response.status === 401 &&
+      !skipAuth &&
+      usedToken &&
+      authToken === usedToken &&
+      unauthorizedHandler
+    ) {
+      unauthorizedHandler(apiError)
+    }
+
+    throw apiError
   }
 
   return data
@@ -115,4 +159,4 @@ export const api = {
   delete: (endpoint, options = {}) => request(endpoint, { ...options, method: 'DELETE' }),
 }
 
-export const checkHealth = (options = {}) => api.get('/health', options)
+export const checkHealth = (options = {}) => api.get('/health', { ...options, skipAuth: true })

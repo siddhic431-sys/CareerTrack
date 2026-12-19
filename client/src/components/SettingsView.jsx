@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { API_BASE_URL, checkHealth } from '../services/api'
 import { RefreshIcon } from './Icons'
 
-export function SettingsView() {
+export function SettingsView({ user }) {
   const [refreshTick, setRefreshTick] = useState(0)
   const [healthState, setHealthState] = useState({ key: -1, data: null, error: null })
 
@@ -91,10 +91,25 @@ export function SettingsView() {
       </section>
 
       <section className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-slate-900">Workspace &amp; Authentication</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          CareerTrack is currently running as a single-user MVP without user accounts. JWT
-          authentication and personal preferences are reserved for a future milestone.
+        <h2 className="text-base font-semibold text-slate-900">Account &amp; Session Security</h2>
+        <dl className="mt-4 divide-y divide-slate-100 rounded-lg border border-slate-100 bg-slate-50/70">
+          <div className="flex items-center justify-between px-4 py-3 text-sm">
+            <dt className="text-slate-500">Signed in as</dt>
+            <dd className="font-medium text-slate-800">{user?.name || '—'}</dd>
+          </div>
+          <div className="flex items-center justify-between px-4 py-3 text-sm">
+            <dt className="text-slate-500">Email</dt>
+            <dd className="text-slate-700">{user?.email || '—'}</dd>
+          </div>
+          <div className="flex items-center justify-between px-4 py-3 text-sm">
+            <dt className="text-slate-500">Token storage</dt>
+            <dd className="text-xs font-medium text-indigo-700">In-memory only</dd>
+          </div>
+        </dl>
+        <p className="mt-3 text-xs leading-relaxed text-slate-500">
+          Bearer JWT tokens are kept exclusively in memory (never in localStorage). Refreshing the
+          page ends your current session and asks you to sign in again. For production hardening,
+          HttpOnly cookie-based sessions are recommended.
         </p>
       </section>
     </div>

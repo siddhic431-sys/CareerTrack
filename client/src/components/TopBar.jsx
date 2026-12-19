@@ -1,8 +1,10 @@
-import { CloseIcon, MenuIcon, PlusIcon, SearchIcon, UserIcon } from './Icons'
+import { CloseIcon, LogOutIcon, MenuIcon, PlusIcon, SearchIcon, UserIcon } from './Icons'
 
 export function TopBar({
   title,
   subtitle,
+  user,
+  onLogout,
   searchValue,
   onSearchChange,
   onAddClick,
@@ -75,17 +77,24 @@ export function TopBar({
             Add Application
           </button>
 
-          <div
-            className="hidden items-center gap-2 border-l border-slate-200 pl-3 xl:flex"
-            title="Single-user workspace (authentication not enabled)"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200">
+          <div className="hidden items-center gap-2.5 border-l border-slate-200 pl-3 xl:flex">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-200/80">
               <UserIcon className="h-4 w-4" />
             </span>
-            <div className="leading-tight">
-              <p className="text-xs font-medium text-slate-700">Workspace</p>
-              <p className="text-[11px] text-slate-500">Personal</p>
+            <div className="max-w-[160px] leading-tight">
+              <p className="truncate text-xs font-semibold text-slate-800">{user?.name}</p>
+              <p className="truncate text-[11px] text-slate-500">{user?.email}</p>
             </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label="Sign out"
+              title="Sign out"
+              className="ml-1 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+            >
+              <LogOutIcon className="h-3.5 w-3.5" />
+              <span>Logout</span>
+            </button>
           </div>
         </div>
       </div>

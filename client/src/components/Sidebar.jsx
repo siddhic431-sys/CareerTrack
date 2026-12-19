@@ -1,5 +1,13 @@
 import { useEffect } from 'react'
-import { BriefcaseIcon, CloseIcon, DashboardIcon, ListIcon, SettingsIcon } from './Icons'
+import {
+  BriefcaseIcon,
+  CloseIcon,
+  DashboardIcon,
+  ListIcon,
+  LogOutIcon,
+  SettingsIcon,
+  UserIcon,
+} from './Icons'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: DashboardIcon },
@@ -7,7 +15,7 @@ const NAV_ITEMS = [
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ]
 
-function SidebarContent({ activeView, onNavigate, onCloseMobile }) {
+function SidebarContent({ activeView, onNavigate, onCloseMobile, user, onLogout }) {
   return (
     <div className="flex h-full flex-col bg-white">
       <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
@@ -71,18 +79,30 @@ function SidebarContent({ activeView, onNavigate, onCloseMobile }) {
       </nav>
 
       <div className="border-t border-slate-100 p-4">
-        <div className="rounded-xl bg-slate-50 p-3.5 ring-1 ring-inset ring-slate-200/70">
-          <p className="text-xs font-semibold text-slate-700">Single-user MVP</p>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            All records sync directly with your MongoDB Atlas workspace.
-          </p>
+        <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 p-3 ring-1 ring-inset ring-slate-200/70">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-200/80">
+            <UserIcon className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-slate-800">{user?.name}</p>
+            <p className="truncate text-[11px] text-slate-500">{user?.email}</p>
+          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+        >
+          <LogOutIcon className="h-3.5 w-3.5" />
+          <span>Sign out</span>
+        </button>
       </div>
     </div>
   )
 }
 
-export function Sidebar({ activeView, onNavigate, mobileOpen, onCloseMobile }) {
+export function Sidebar({ activeView, onNavigate, mobileOpen, onCloseMobile, user, onLogout }) {
   useEffect(() => {
     if (!mobileOpen) return
     const handleKeyDown = (event) => {
@@ -101,7 +121,12 @@ export function Sidebar({ activeView, onNavigate, mobileOpen, onCloseMobile }) {
     <>
       {/* Desktop fixed sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-slate-200/80 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:block">
-        <SidebarContent activeView={activeView} onNavigate={onNavigate} />
+        <SidebarContent
+          activeView={activeView}
+          onNavigate={onNavigate}
+          user={user}
+          onLogout={onLogout}
+        />
       </aside>
 
       {/* Mobile slide-over drawer */}
@@ -123,6 +148,8 @@ export function Sidebar({ activeView, onNavigate, mobileOpen, onCloseMobile }) {
               activeView={activeView}
               onNavigate={handleSelect}
               onCloseMobile={onCloseMobile}
+              user={user}
+              onLogout={onLogout}
             />
           </div>
         </div>

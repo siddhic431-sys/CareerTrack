@@ -9,7 +9,7 @@ CareerTrack is a full-stack **Job Application Tracking System** built with React
 - **Search, Filter, Sort & Pagination:** Debounced search by company, role, or location; filter by status and work mode; sort by supported fields (`asc`/`desc`); server-side pagination.
 - **Responsive UI:** Fixed desktop sidebar, slide-over mobile navigation drawer, scrollable data table on tablet/desktop, and clean card layout on mobile.
 - **Validation & Security:** Client-side and server-side validation, strict field allowlisting against mass assignment, safe `http://`/`https://` URL checks, centralized error handling, origin-restricted CORS, graceful shutdown, and environment-based credential management.
-- **Authentication & Data Isolation (Backend Complete):** JWT authentication (`register`, `login`, `me`) with bcrypt password hashing (12 rounds, 72-byte max enforced), rate limiting, and strict per-user `owner` scoping on all `/api/applications` endpoints. Frontend login UI is planned for Step 2.3.
+- **Authentication & Data Isolation:** Full-stack JWT authentication (`register`, `login`, `me`) with bcrypt password hashing (12 rounds, 72 UTF-8 byte max enforced on both frontend and backend), rate limiting, protected React Router routes, in-memory Bearer token storage, and strict per-user `owner` scoping on all `/api/applications` endpoints.
 
 ## Technology Stack
 
@@ -137,6 +137,23 @@ npm run dev
 | `client/` | `npm run preview` | Preview built frontend locally |
 | `client/` | `npm run lint` | Run Oxlint checks |
 
+## Frontend Routes & Session Behavior
+
+| Route | Access | Description |
+|---|---|---|
+| `/` | Redirect | Sends authenticated users to `/dashboard` and guests to `/login` |
+| `/login` | Public only | Sign-in form (redirects authenticated users to `/dashboard`) |
+| `/register` | Public only | Account creation form with password match & 72-byte validation |
+| `/dashboard` | Protected | Personalized dashboard, applications CRUD, filters & settings |
+| `*` | Redirect | Unknown routes redirect cleanly to `/dashboard` or `/login` |
+
+### Session Storage Limitation & Production Recommendation
+
+- Bearer JWT tokens are stored **strictly in JavaScript module memory** (never in `localStorage` or `sessionStorage`), reducing XSS token-exfiltration risk.
+- **Limitation:** Because tokens live only in memory, a full browser page refresh clears the session and redirects back to `/login`.
+- **Expired/invalid tokens:** Any `401` on a protected request clears authentication state and redirects to `/login` with a session-expired notice. Invalid credentials on `/login` (`401`) are handled inline and do **not** trigger session expiration.
+- **Production hardening recommendation:** Migrate from Bearer JWT headers in memory to **`HttpOnly`, `Secure`, `SameSite=Lax/Strict` cookie-based sessions** (with CSRF protection and optional refresh tokens) so sessions survive page reloads safely.
+
 ## API Overview
 
 Base URL: `/api`
@@ -186,6 +203,6 @@ Responses follow a consistent envelope:
 
 ## Roadmap
 
-- Frontend authentication UI (login, registration & protected client routes — Step 2.3)
+- HttpOnly cookie-based sessions with refresh tokens for production persistence
 - Automated unit and integration test suites (`npm test`)
 - Application analytics charts and CSV export

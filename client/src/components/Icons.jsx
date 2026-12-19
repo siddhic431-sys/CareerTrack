@@ -168,3 +168,27 @@ export const UserIcon = ({ className }) => (
     <path d="M4 20a8 8 0 0 1 16 0" />
   </svg>
 )
+
+export const EyeOffIcon = ({ className }) => (
+  <svg {...baseProps(className)}>
+    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+    <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6 0 9.5 7 9.5 7a13.16 13.16 0 0 1-1.67 2.68" />
+    <path d="M6.61 6.61A13.526 13.526 0 0 0 2.5 12s3.5 7 9.5 7a9.74 9.74 0 0 0 5.39-1.61" />
+    <path d="m2 2 20 20" />
+  </svg>
+)
+
+export const LogOutIcon = ({ className }) => (
+  <svg {...baseProps(className)}>
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+    <path d="m16 17 5-5-5-5" />
+    <path d="M21 12H9" />
+  </svg>
+)
+
+export const LockIcon = ({ className }) => (
+  <svg {...baseProps(className)}>
+    <rect x="3" y="11" width="18" height="11" rx="2" />
+    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+  </svg>
+)
