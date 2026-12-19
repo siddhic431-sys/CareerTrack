@@ -1,0 +1,14 @@
+import { api } from './api.js'
+
+/**
+ * Domain API helpers built on top of the shared api.js client.
+ * Preserves exact backend response envelopes ({ success, message?, data, pagination? }).
+ */
+export const applicationsApi = {
+  list: (params = {}, options = {}) => api.get('/applications', { ...options, params }),
+  getStats: (options = {}) => api.get('/applications/stats', options),
+  getById: (id, options = {}) => api.get(`/applications/${id}`, options),
+  create: (payload, options = {}) => api.post('/applications', payload, options),
+  update: (id, payload, options = {}) => api.patch(`/applications/${id}`, payload, options),
+  remove: (id, options = {}) => api.delete(`/applications/${id}`, options),
+}
