@@ -117,7 +117,40 @@ const validateLogin = (req, _res, next) => {
   return next();
 };
 
+/**
+ * Validates authenticated user preference updates (strictly allowlists weeklyGoal).
+ */
+const validatePreferences = (req, _res, next) => {
+  if (!isPlainObject(req.body)) {
+    return next(createValidationError("Request body must be a JSON object"));
+  }
+
+  if (!Object.prototype.hasOwnProperty.call(req.body, "weeklyGoal")) {
+    return next(
+      createValidationError("Validation failed", [
+        { field: "weeklyGoal", message: "weeklyGoal is required" },
+      ])
+    );
+  }
+
+  const raw = req.body.weeklyGoal;
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1 || raw > 100) {
+    return next(
+      createValidationError("Validation failed", [
+        {
+          field: "weeklyGoal",
+          message: "Weekly goal must be a whole number between 1 and 100",
+        },
+      ])
+    );
+  }
+
+  req.sanitizedBody = { weeklyGoal: raw };
+  return next();
+};
+
 module.exports = {
   validateRegister,
   validateLogin,
+  validatePreferences,
 };

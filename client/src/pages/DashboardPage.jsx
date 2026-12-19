@@ -96,14 +96,15 @@ export function DashboardPage() {
     navigate(status ? `/applications?status=${encodeURIComponent(status)}` : '/applications')
   }
 
-  const responseRateDisplay =
-    stats && stats.responseRate !== null && stats.responseRate !== undefined
-      ? `${stats.responseRate}%`
-      : '—'
+  const outcomeRateValue =
+    stats?.positiveOutcomeRate !== undefined ? stats.positiveOutcomeRate : stats?.responseRate
 
-  const responseRateHint =
+  const positiveOutcomeDisplay =
+    outcomeRateValue !== null && outcomeRateValue !== undefined ? `${outcomeRateValue}%` : '—'
+
+  const positiveOutcomeHint =
     stats && stats.responseDenominator > 0
-      ? `Responded out of ${stats.responseDenominator} submitted`
+      ? `Assessment/Interview/Offer of ${stats.responseDenominator} submitted`
       : 'No submitted applications yet'
 
   const statCards = [
@@ -158,14 +159,14 @@ export function DashboardPage() {
       onClick: () => goToStatus('Rejected'),
     },
     {
-      label: 'Response Rate',
-      value: responseRateDisplay,
-      hint: responseRateHint,
+      label: 'Positive Outcome Rate',
+      value: positiveOutcomeDisplay,
+      hint: positiveOutcomeHint,
       icon: TrendingUp,
       iconBg: 'bg-amber-50 text-amber-700',
       valueClass: 'text-slate-900',
       accentClass: 'bg-amber-500',
-      onClick: null,
+      onClick: () => navigate('/analytics'),
     },
   ]
 

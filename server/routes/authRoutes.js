@@ -6,13 +6,18 @@ const {
   refresh,
   logout,
   getMe,
+  updatePreferences,
 } = require("../controllers/authController");
 const {
   authRateLimiter,
   refreshRateLimiter,
   requireAuth,
 } = require("../middleware/authMiddleware");
-const { validateRegister, validateLogin } = require("../middleware/validateAuth");
+const {
+  validateRegister,
+  validateLogin,
+  validatePreferences,
+} = require("../middleware/validateAuth");
 
 const router = express.Router();
 
@@ -22,5 +27,6 @@ router.post("/login", authRateLimiter, validateLogin, login);
 router.post("/refresh", refreshRateLimiter, refresh);
 router.post("/logout", logout);
 router.get("/me", requireAuth, getMe);
+router.patch("/preferences", requireAuth, validatePreferences, updatePreferences);
 
 module.exports = router;

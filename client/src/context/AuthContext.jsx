@@ -87,6 +87,13 @@ export function AuthProvider({ children }) {
     setSessionMessage('')
   }, [])
 
+  const updateWeeklyGoal = useCallback(async (weeklyGoal) => {
+    const res = await authApi.updatePreferences({ weeklyGoal })
+    const updatedUser = res.data?.user
+    if (updatedUser) setUser(updatedUser)
+    return updatedUser
+  }, [])
+
   const value = useMemo(
     () => ({
       user,
@@ -97,8 +104,9 @@ export function AuthProvider({ children }) {
       register,
       logout,
       clearSessionMessage,
+      updateWeeklyGoal,
     }),
-    [user, loading, sessionMessage, login, register, logout, clearSessionMessage],
+    [user, loading, sessionMessage, login, register, logout, clearSessionMessage, updateWeeklyGoal],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

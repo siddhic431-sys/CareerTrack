@@ -7,6 +7,8 @@ import { api } from './api.js'
 export const applicationsApi = {
   list: (params = {}, options = {}) => api.get('/applications', { ...options, params }),
   getStats: (options = {}) => api.get('/applications/stats', options),
+  getAnalytics: (params = {}, options = {}) =>
+    api.get('/applications/analytics', { ...options, params }),
   getById: (id, options = {}) => api.get(`/applications/${id}`, options),
   create: (payload, options = {}) => api.post('/applications', payload, options),
   update: (id, payload, options = {}) => api.patch(`/applications/${id}`, payload, options),

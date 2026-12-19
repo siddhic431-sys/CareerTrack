@@ -147,7 +147,10 @@ npm run dev
 | `/` | Redirect | Sends authenticated users to `/dashboard` and guests to `/login` |
 | `/login` | Public only | Sign-in form (redirects authenticated users to `/dashboard`) |
 | `/register` | Public only | Account creation form with password match & 72-byte validation |
-| `/dashboard` | Protected | Personalized dashboard, applications CRUD, filters & settings |
+| `/dashboard` | Protected | Personalized dashboard overview, KPIs, 7d/30d chart, recent apps & follow-ups |
+| `/applications` | Protected | Dedicated search, filter, sort, pagination & full CRUD management |
+| `/analytics` | Protected | Advanced analytics, date filters, weekly goal, insights & follow-up overview |
+| `/settings` | Protected | Account security & live backend connection status |
 | `*` | Redirect | Unknown routes redirect cleanly to `/dashboard` or `/login` |
 
 ### Persistent Session & CSRF Behavior
@@ -181,8 +184,10 @@ Protected endpoints authenticate via the **`ct_access` HttpOnly cookie** (sent a
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/auth/me` | Return the authenticated user's profile |
-| `GET` | `/api/applications/stats` | Aggregated counts & follow-ups for the authenticated user only |
+| `GET` | `/api/auth/me` | Return the authenticated user's profile (incl. `weeklyGoal`) |
+| `PATCH` | `/api/auth/preferences` | Update authenticated user preferences (`weeklyGoal`: integer `1–100`, CSRF required) |
+| `GET` | `/api/applications/stats` | Aggregated counts, 30d activity, upcoming follow-ups & `positiveOutcomeRate` |
+| `GET` | `/api/applications/analytics` | Owner-scoped analytics (`range=7d\|30d\|90d\|all\|custom`, `startDate`, `endDate`) |
 | `GET` | `/api/applications` | List the authenticated user's applications (`search`, `status`, `workMode`, `sortBy`, `order`, `page`, `limit`) |
 | `GET` | `/api/applications/:id` | Fetch a single owned application (`404` if missing or owned by another user) |
 | `POST` | `/api/applications` | Create a new application (server assigns `owner` from authenticated session) |
@@ -203,6 +208,18 @@ Responses follow a consistent envelope:
 - Every `/api/applications` query and aggregation is scoped to `req.user.id`; cross-user ID lookups return `404` to avoid disclosing record existence.
 - API validation strips unknown properties (including client-supplied `owner` fields) to prevent mass assignment and enforces strict 24-character hex ObjectIds.
 - Job URLs only accept `http://` and `https://` protocols on both backend and frontend.
+
+## Analytics Metrics, Definitions & Limitations
+
+All analytics calculations use **UTC** date boundaries and **`effectiveDate = appliedDate ?? createdAt`**:
+- **Total Submitted:** `Applied + Assessment + Interview + Offer + Rejected + Withdrawn` *(excludes `Saved`)*
+- **Current Active:** `Applied + Assessment + Interview`
+- **Outcome Denominator:** `Applied + Assessment + Interview + Offer + Rejected` *(excludes `Saved` and `Withdrawn`)*
+- **Interview-Stage Rate:** `Interview / Outcome Denominator × 100` (`null` / `—` when `0`)
+- **Offer-Stage Rate:** `Offer / Outcome Denominator × 100` (`null` / `—` when `0`)
+- **Positive Outcome Rate:** `(Assessment + Interview + Offer) / Outcome Denominator × 100` *(renamed from Response Rate; backward-compatible `responseRate` key kept on `/stats`)*
+- **Weekly Goal & Trends:** Uses ISO weeks **Monday `00:00Z` – Sunday `23:59Z`**. Default goal is `10` applications/week, customizable per user (`1–100`).
+- **Known Limitation:** `JobApplication` stores only each record's **current** `status` — not historical status-transition timestamps or whether a rejection came from an employer response. Metrics therefore reflect current-stage snapshots, not historical funnel conversion rates or exact employer response rates.
 
 ## Production Deployment (Render Single Service)
 

@@ -14,6 +14,9 @@ const DashboardPage = lazy(() =>
 const ApplicationsPage = lazy(() =>
   import('./pages/ApplicationsPage').then((m) => ({ default: m.ApplicationsPage })),
 )
+const AnalyticsPage = lazy(() =>
+  import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
+)
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 )
@@ -67,6 +70,7 @@ function App() {
             >
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/applications" element={<ApplicationsPage />} />
+              <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<RootRedirect />} />

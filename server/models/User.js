@@ -42,6 +42,16 @@ const userSchema = new mongoose.Schema(
       },
       select: false,
     },
+    weeklyGoal: {
+      type: Number,
+      default: 10,
+      min: [1, "Weekly goal must be at least 1"],
+      max: [100, "Weekly goal cannot exceed 100"],
+      validate: {
+        validator: Number.isInteger,
+        message: "Weekly goal must be a whole number",
+      },
+    },
   },
   {
     timestamps: true,
@@ -72,6 +82,7 @@ userSchema.methods.toSafeObject = function () {
     id: this._id,
     name: this.name,
     email: this.email,
+    weeklyGoal: typeof this.weeklyGoal === "number" ? this.weeklyGoal : 10,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,
   };

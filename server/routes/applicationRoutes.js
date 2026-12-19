@@ -3,6 +3,7 @@ const {
   createApplication,
   getApplications,
   getApplicationStats,
+  getApplicationAnalytics,
   getApplicationById,
   updateApplication,
   deleteApplication,
@@ -19,8 +20,9 @@ const router = express.Router();
 // Protect all /api/applications routes behind JWT authentication
 router.use(requireAuth);
 
-// Register static route BEFORE "/:id" so "stats" is never treated as an ID param
+// Register static routes BEFORE "/:id" so they are never treated as an ID param
 router.get("/stats", getApplicationStats);
+router.get("/analytics", getApplicationAnalytics);
 
 router
   .route("/")

@@ -246,6 +246,32 @@ const getMe = async (req, res) => {
   });
 };
 
+/**
+ * PATCH /api/auth/preferences
+ * Updates allowed user preferences (currently weeklyGoal only).
+ */
+const updatePreferences = async (req, res) => {
+  const { weeklyGoal } = req.sanitizedBody;
+
+  const updated = await User.findByIdAndUpdate(
+    req.user.id,
+    { $set: { weeklyGoal } },
+    { returnDocument: "after", runValidators: true }
+  ).select("-password");
+
+  if (!updated) {
+    throw createHttpError(404, "Account not found");
+  }
+
+  return res.status(200).json({
+    success: true,
+    message: "Preferences updated successfully",
+    data: {
+      user: updated.toSafeObject(),
+    },
+  });
+};
+
 module.exports = {
   getCsrfToken,
   register,
@@ -253,4 +279,5 @@ module.exports = {
   refresh,
   logout,
   getMe,
+  updatePreferences,
 };

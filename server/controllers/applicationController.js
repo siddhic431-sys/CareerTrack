@@ -4,6 +4,16 @@ const {
   WORK_MODES,
   APPLICATION_STATUSES,
 } = require("../models/JobApplication");
+const {
+  DAY_MS,
+  formatShortUtc,
+  getIsoWeekStart,
+  getUtcDayStart,
+  resolveAnalyticsRange,
+  roundPercent,
+  toIsoDateKey,
+  buildSmartInsights,
+} = require("../utils/analytics");
 
 const ALLOWED_SORT_FIELDS = Object.freeze([
   "createdAt",
@@ -271,14 +281,12 @@ const getApplicationStats = async (req, res) => {
     activity30d.push({ date: key, count: activityCounts.get(key) || 0 });
   }
 
-  // Response rate = (Assessment + Interview + Offer) / (Applied + Assessment + Interview + Offer + Rejected)
-  // Returns null (never a fabricated 0%) when no submitted applications exist yet.
+  // Positive outcome share = (Assessment + Interview + Offer) / (Applied + Assessment + Interview + Offer + Rejected)
+  // Schema stores current status only (no historical transitions), so this is NOT an exact employer response rate.
+  // Preserves `responseRate` & `responseDenominator` keys for backward compatibility.
   const respondedCount = byStatus.Assessment + byStatus.Interview + byStatus.Offer;
   const responseDenominator = respondedCount + byStatus.Applied + byStatus.Rejected;
-  const responseRate =
-    responseDenominator > 0
-      ? Math.round((respondedCount / responseDenominator) * 1000) / 10
-      : null;
+  const positiveOutcomeRate = roundPercent(respondedCount, responseDenominator);
 
   const total = result?.totalCount?.[0]?.count || 0;
   const upcomingFollowUps = result?.upcomingFollowUps?.[0]?.count || 0;
@@ -292,9 +300,403 @@ const getApplicationStats = async (req, res) => {
       byWorkMode,
       upcomingFollowUps,
       upcomingFollowUpsList,
-      responseRate,
+      positiveOutcomeRate,
+      responseRate: positiveOutcomeRate,
       responseDenominator,
       activity30d,
+    },
+  });
+};
+
+/**
+ * GET /api/applications/analytics
+ * Owner-scoped advanced analytics with validated date-range filters, ISO-week trends,
+ * work mode distribution, normalized top companies, follow-up buckets, and rule-based insights.
+ */
+const getApplicationAnalytics = async (req, res) => {
+  const now = new Date();
+  const rangeConfig = resolveAnalyticsRange(req.query, now);
+  const ownerObjectId = new mongoose.Types.ObjectId(req.user.id);
+  const goal = typeof req.user.weeklyGoal === "number" ? req.user.weeklyGoal : 10;
+
+  const startOfToday = getUtcDayStart(now);
+  const startOfTomorrow = new Date(startOfToday.getTime() + DAY_MS);
+
+  const currentWeekStart = getIsoWeekStart(startOfToday);
+  const currentWeekEnd = new Date(currentWeekStart.getTime() + 6 * DAY_MS);
+  const TRENDS_WEEKS = 8;
+  const trendsWindowStart = new Date(currentWeekStart);
+  trendsWindowStart.setUTCDate(trendsWindowStart.getUTCDate() - (TRENDS_WEEKS - 1) * 7);
+
+  const dateMatchStages = [];
+  if (rangeConfig.start && rangeConfig.endExclusive) {
+    dateMatchStages.push({
+      $match: {
+        effectiveDate: {
+          $gte: rangeConfig.start,
+          $lt: rangeConfig.endExclusive,
+        },
+      },
+    });
+  }
+
+  const activityGroupId =
+    rangeConfig.granularity === "week"
+      ? {
+          $dateToString: {
+            format: "%Y-%m-%d",
+            date: {
+              $dateTrunc: {
+                date: "$effectiveDate",
+                unit: "week",
+                startOfWeek: "monday",
+                timezone: "UTC",
+              },
+            },
+            timezone: "UTC",
+          },
+        }
+      : {
+          $dateToString: {
+            format: "%Y-%m-%d",
+            date: "$effectiveDate",
+            timezone: "UTC",
+          },
+        };
+
+  const rangePipeline = [
+    { $match: { owner: ownerObjectId } },
+    { $addFields: { effectiveDate: { $ifNull: ["$appliedDate", "$createdAt"] } } },
+    ...dateMatchStages,
+    {
+      $facet: {
+        totalCount: [{ $count: "count" }],
+        byStatus: [{ $group: { _id: "$status", count: { $sum: 1 } } }],
+        byWorkMode: [
+          {
+            $group: {
+              _id: {
+                $cond: [
+                  { $in: ["$workMode", WORK_MODES] },
+                  "$workMode",
+                  "Unknown",
+                ],
+              },
+              count: { $sum: 1 },
+            },
+          },
+        ],
+        topCompanies: [
+          {
+            $project: {
+              trimmedCompany: { $trim: { input: "$company" } },
+              lowerCompany: { $toLower: { $trim: { input: "$company" } } },
+            },
+          },
+          { $match: { lowerCompany: { $ne: "" } } },
+          {
+            $group: {
+              _id: "$lowerCompany",
+              company: { $first: "$trimmedCompany" },
+              count: { $sum: 1 },
+            },
+          },
+          { $sort: { count: -1, _id: 1 } },
+          { $limit: 5 },
+        ],
+        activity: [{ $group: { _id: activityGroupId, count: { $sum: 1 } } }],
+        dateBounds: [
+          {
+            $group: {
+              _id: null,
+              minDate: { $min: "$effectiveDate" },
+              maxDate: { $max: "$effectiveDate" },
+            },
+          },
+        ],
+      },
+    },
+  ];
+
+  const activeFollowUpMatch = {
+    nextFollowUpDate: { $type: "date" },
+    status: { $nin: ["Rejected", "Withdrawn", "Offer"] },
+  };
+  const followUpProject = {
+    _id: 1,
+    company: 1,
+    role: 1,
+    status: 1,
+    nextFollowUpDate: 1,
+  };
+
+  const livePipeline = [
+    { $match: { owner: ownerObjectId } },
+    { $addFields: { effectiveDate: { $ifNull: ["$appliedDate", "$createdAt"] } } },
+    {
+      $facet: {
+        totalAllTime: [{ $count: "count" }],
+        weeklyTrends: [
+          {
+            $match: {
+              effectiveDate: {
+                $gte: trendsWindowStart,
+                $lt: startOfTomorrow,
+              },
+            },
+          },
+          {
+            $group: {
+              _id: {
+                $dateToString: {
+                  format: "%Y-%m-%d",
+                  date: {
+                    $dateTrunc: {
+                      date: "$effectiveDate",
+                      unit: "week",
+                      startOfWeek: "monday",
+                      timezone: "UTC",
+                    },
+                  },
+                  timezone: "UTC",
+                },
+              },
+              count: { $sum: 1 },
+            },
+          },
+        ],
+        overdueCount: [
+          { $match: { ...activeFollowUpMatch, nextFollowUpDate: { $lt: startOfToday } } },
+          { $count: "count" },
+        ],
+        overdueItems: [
+          { $match: { ...activeFollowUpMatch, nextFollowUpDate: { $lt: startOfToday } } },
+          { $sort: { nextFollowUpDate: 1, _id: 1 } },
+          { $limit: 10 },
+          { $project: followUpProject },
+        ],
+        dueTodayCount: [
+          {
+            $match: {
+              ...activeFollowUpMatch,
+              nextFollowUpDate: { $gte: startOfToday, $lt: startOfTomorrow },
+            },
+          },
+          { $count: "count" },
+        ],
+        dueTodayItems: [
+          {
+            $match: {
+              ...activeFollowUpMatch,
+              nextFollowUpDate: { $gte: startOfToday, $lt: startOfTomorrow },
+            },
+          },
+          { $sort: { nextFollowUpDate: 1, _id: 1 } },
+          { $limit: 10 },
+          { $project: followUpProject },
+        ],
+        upcomingCount: [
+          { $match: { ...activeFollowUpMatch, nextFollowUpDate: { $gte: startOfTomorrow } } },
+          { $count: "count" },
+        ],
+        upcomingItems: [
+          { $match: { ...activeFollowUpMatch, nextFollowUpDate: { $gte: startOfTomorrow } } },
+          { $sort: { nextFollowUpDate: 1, _id: 1 } },
+          { $limit: 10 },
+          { $project: followUpProject },
+        ],
+      },
+    },
+  ];
+
+  const [[rangeRes], [liveRes]] = await Promise.all([
+    JobApplication.aggregate(rangePipeline),
+    JobApplication.aggregate(livePipeline),
+  ]);
+
+  // Status summary (exact formulas; zero-denominator safe -> null)
+  const byStatus = {};
+  for (const status of APPLICATION_STATUSES) byStatus[status] = 0;
+  for (const entry of rangeRes?.byStatus || []) {
+    if (entry._id in byStatus) byStatus[entry._id] = entry.count;
+  }
+
+  const total = rangeRes?.totalCount?.[0]?.count || 0;
+  const submitted = total - byStatus.Saved;
+  const active = byStatus.Applied + byStatus.Assessment + byStatus.Interview;
+  const outcomeDenominator =
+    byStatus.Applied + byStatus.Assessment + byStatus.Interview + byStatus.Offer + byStatus.Rejected;
+  const positiveCount = byStatus.Assessment + byStatus.Interview + byStatus.Offer;
+
+  const summary = {
+    total,
+    submitted,
+    active,
+    assessments: byStatus.Assessment,
+    interviews: byStatus.Interview,
+    offers: byStatus.Offer,
+    rejections: byStatus.Rejected,
+    saved: byStatus.Saved,
+    withdrawn: byStatus.Withdrawn,
+    outcomeDenominator,
+    interviewStageRate: roundPercent(byStatus.Interview, outcomeDenominator),
+    offerStageRate: roundPercent(byStatus.Offer, outcomeDenominator),
+    positiveOutcomeRate: roundPercent(positiveCount, outcomeDenominator),
+    byStatus,
+  };
+
+  // Status breakdown with share of total in selected range
+  const statusBreakdown = APPLICATION_STATUSES.map((status) => ({
+    status,
+    count: byStatus[status],
+    percent: roundPercent(byStatus[status], total) ?? 0,
+  }));
+
+  // Work mode distribution (include Unknown only if > 0, plus always return Remote/Hybrid/Onsite)
+  const modeCounts = new Map([
+    ["Remote", 0],
+    ["Hybrid", 0],
+    ["Onsite", 0],
+  ]);
+  for (const entry of rangeRes?.byWorkMode || []) {
+    if (entry._id === "Unknown" && entry.count > 0) {
+      modeCounts.set("Unknown", entry.count);
+    } else if (modeCounts.has(entry._id)) {
+      modeCounts.set(entry._id, entry.count);
+    }
+  }
+  const workModeDistribution = Array.from(modeCounts.entries()).map(([mode, count]) => ({
+    mode,
+    count,
+    percent: roundPercent(count, total) ?? 0,
+  }));
+
+  // Zero-filled activity series for the selected date range
+  const activityMap = new Map();
+  for (const entry of rangeRes?.activity || []) {
+    activityMap.set(entry._id, entry.count);
+  }
+
+  const activitySeries = [];
+  if (rangeConfig.granularity === "day" && rangeConfig.start && rangeConfig.endExclusive) {
+    for (
+      let cursor = new Date(rangeConfig.start);
+      cursor < rangeConfig.endExclusive;
+      cursor.setUTCDate(cursor.getUTCDate() + 1)
+    ) {
+      const key = toIsoDateKey(cursor);
+      activitySeries.push({
+        date: key,
+        label: formatShortUtc(cursor),
+        count: activityMap.get(key) || 0,
+      });
+    }
+  } else {
+    const minDate = rangeRes?.dateBounds?.[0]?.minDate;
+    const seriesStart = rangeConfig.start
+      ? getIsoWeekStart(rangeConfig.start)
+      : minDate
+        ? getIsoWeekStart(minDate)
+        : currentWeekStart;
+    const seriesEnd = rangeConfig.endExclusive
+      ? new Date(rangeConfig.endExclusive.getTime() - DAY_MS)
+      : startOfToday;
+    const lastWeekStart = getIsoWeekStart(seriesEnd);
+
+    for (
+      let cursor = new Date(seriesStart);
+      cursor <= lastWeekStart;
+      cursor.setUTCDate(cursor.getUTCDate() + 7)
+    ) {
+      const key = toIsoDateKey(cursor);
+      activitySeries.push({
+        date: key,
+        label: formatShortUtc(cursor),
+        count: activityMap.get(key) || 0,
+      });
+    }
+  }
+
+  // Last 8 ISO weeks (Monday-Sunday UTC) + weekly goal progress (always live current week)
+  const weeklyMap = new Map();
+  for (const entry of liveRes?.weeklyTrends || []) {
+    weeklyMap.set(entry._id, entry.count);
+  }
+  const weeklyTrends = [];
+  for (let i = 0; i < TRENDS_WEEKS; i++) {
+    const weekStart = new Date(trendsWindowStart);
+    weekStart.setUTCDate(trendsWindowStart.getUTCDate() + i * 7);
+    const weekEnd = new Date(weekStart.getTime() + 6 * DAY_MS);
+    const key = toIsoDateKey(weekStart);
+    const isCurrentWeek = key === toIsoDateKey(currentWeekStart);
+    weeklyTrends.push({
+      weekStart: key,
+      weekEnd: toIsoDateKey(weekEnd),
+      label: formatShortUtc(weekStart),
+      count: weeklyMap.get(key) || 0,
+      isPartial: isCurrentWeek && startOfToday < weekEnd,
+    });
+  }
+
+  const currentWeekCount = weeklyMap.get(toIsoDateKey(currentWeekStart)) || 0;
+  const weeklyGoal = {
+    goal,
+    currentWeekCount,
+    remaining: Math.max(0, goal - currentWeekCount),
+    percent: Math.min(100, Math.round((currentWeekCount / goal) * 100)),
+    rawPercent: Math.round((currentWeekCount / goal) * 100),
+    weekStart: toIsoDateKey(currentWeekStart),
+    weekEnd: toIsoDateKey(currentWeekEnd),
+  };
+
+  // Top 5 normalized companies
+  const topCompanies = (rangeRes?.topCompanies || []).map((entry) => ({
+    company: entry.company,
+    count: entry.count,
+    percent: roundPercent(entry.count, total) ?? 0,
+  }));
+
+  // Follow-up categorization (live active applications only, excluding Offer/Rejected/Withdrawn)
+  const followUps = {
+    overdueCount: liveRes?.overdueCount?.[0]?.count || 0,
+    dueTodayCount: liveRes?.dueTodayCount?.[0]?.count || 0,
+    upcomingCount: liveRes?.upcomingCount?.[0]?.count || 0,
+    overdue: liveRes?.overdueItems || [],
+    dueToday: liveRes?.dueTodayItems || [],
+    upcoming: liveRes?.upcomingItems || [],
+  };
+
+  const totalAllTime = liveRes?.totalAllTime?.[0]?.count || 0;
+  const insights = buildSmartInsights({
+    totalAllTime,
+    summary,
+    weeklyGoal,
+    workModeDistribution,
+    followUps,
+    topCompanies,
+  });
+
+  return res.status(200).json({
+    success: true,
+    data: {
+      range: {
+        key: rangeConfig.range,
+        startDate: rangeConfig.startDate,
+        endDate: rangeConfig.endDate,
+        granularity: rangeConfig.granularity,
+        dateBasis: "appliedDate_or_createdAt",
+        timezone: "UTC",
+      },
+      summary,
+      statusBreakdown,
+      activitySeries,
+      workModeDistribution,
+      topCompanies,
+      weeklyTrends,
+      weeklyGoal,
+      followUps,
+      insights,
+      totalAllTime,
     },
   });
 };
@@ -366,6 +768,7 @@ module.exports = {
   createApplication,
   getApplications,
   getApplicationStats,
+  getApplicationAnalytics,
   getApplicationById,
   updateApplication,
   deleteApplication,

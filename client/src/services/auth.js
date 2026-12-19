@@ -25,4 +25,5 @@ export const authApi = {
       skipUnauthorizedRedirect: true,
     }),
   getMe: (options = {}) => api.get('/auth/me', options),
+  updatePreferences: (payload, options = {}) => api.patch('/auth/preferences', payload, options),
 }

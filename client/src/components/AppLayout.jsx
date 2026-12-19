@@ -13,6 +13,7 @@ import { Toast } from './Toast'
 const ROUTE_TITLES = {
   '/dashboard': 'Dashboard',
   '/applications': 'Applications',
+  '/analytics': 'Analytics',
   '/settings': 'Settings',
 }
 
