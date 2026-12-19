@@ -1,139 +1,77 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ApplicationDetailModal } from '../components/ApplicationDetailModal'
-import { ApplicationFormModal } from '../components/ApplicationFormModal'
-import { ApplicationsTable } from '../components/ApplicationsTable'
-import { DeleteConfirmModal } from '../components/DeleteConfirmModal'
-import { FilterBar } from '../components/FilterBar'
-import { ArrowRightIcon } from '../components/Icons'
-import { SettingsView } from '../components/SettingsView'
-import { Sidebar } from '../components/Sidebar'
-import { StatsGrid } from '../components/StatsGrid'
-import { Toast } from '../components/Toast'
-import { TopBar } from '../components/TopBar'
+import { useEffect, useState } from 'react'
+import { useNavigate, useOutletContext } from 'react-router-dom'
+import {
+  AlertCircle,
+  Briefcase,
+  Calendar,
+  Plus,
+  RefreshCw,
+  Send,
+  TrendingUp,
+  Trophy,
+  UserCheck,
+  XCircle,
+} from 'lucide-react'
+import { ApplicationActivityChart } from '../components/ApplicationActivityChart'
+import { EmptyState } from '../components/EmptyState'
+import { StatCardSkeleton } from '../components/LoadingSkeleton'
+import { QuickActions } from '../components/QuickActions'
+import { RecentApplications } from '../components/RecentApplications'
+import { StatCard } from '../components/StatCard'
+import { StatusDistributionChart } from '../components/StatusDistributionChart'
+import { UpcomingFollowUps } from '../components/UpcomingFollowUps'
 import { useAuth } from '../hooks/useAuth'
 import { applicationsApi } from '../services/applications'
 
-const DEFAULT_FILTERS = {
-  search: '',
-  status: '',
-  workMode: '',
-  sortBy: 'createdAt',
-  order: 'desc',
-}
-
-const PAGE_LIMIT = 10
-const RECENT_LIMIT = 5
-
 export function DashboardPage() {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const navigate = useNavigate()
+  const { refreshTick, triggerRefresh, openAddModal, openEditModal, openDetailModal } =
+    useOutletContext()
 
-  const firstName = user?.name?.trim()?.split(/\s+/)[0] || ''
+  const firstName = user?.name?.trim()?.split(/\s+/)[0] || 'there'
+  const [todayLabel] = useState(() =>
+    new Intl.DateTimeFormat('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date()),
+  )
 
-  const [activeView, setActiveView] = useState('dashboard')
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-
-  // Search input (immediate UI) and debounced query value (sent to API)
-  const [searchInput, setSearchInput] = useState('')
-  const [filters, setFilters] = useState(DEFAULT_FILTERS)
-  const [page, setPage] = useState(1)
-  const [refreshTick, setRefreshTick] = useState(0)
-
-  // Dashboard statistics state (derived loading via request key avoids cascading renders)
-  const [statsState, setStatsState] = useState({ key: null, data: null, error: '' })
   const statsKey = String(refreshTick)
-
-  // Applications list state
-  const [listState, setListState] = useState({
-    key: null,
-    data: [],
-    pagination: null,
-    error: '',
-  })
-  const listKey = `${refreshTick}|${filters.search}|${filters.status}|${filters.workMode}|${filters.sortBy}|${filters.order}|${page}`
-
-  // Recent applications on Dashboard
+  const [statsState, setStatsState] = useState({ key: null, data: null, error: '' })
   const [recentState, setRecentState] = useState({ key: null, data: [], error: '' })
-  const recentKey = `dashboard|${refreshTick}`
 
-  // Add / Edit modal state
-  const [formOpen, setFormOpen] = useState(false)
-  const [editingApp, setEditingApp] = useState(null)
-
-  // Detail modal state (fetched live via GET /api/applications/:id)
-  const [detailTargetId, setDetailTargetId] = useState(null)
-  const [detailSeed, setDetailSeed] = useState(null)
-  const [detailTick, setDetailTick] = useState(0)
-  const [detailState, setDetailState] = useState({ key: null, data: null, error: '' })
-  const detailKey = detailTargetId ? `${detailTargetId}|${detailTick}` : null
-
-  // Delete confirmation dialog state
-  const [deleteTarget, setDeleteTarget] = useState(null)
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState('')
-
-  // Toast feedback
-  const [toast, setToast] = useState(null)
-  const showToast = useCallback((message, type = 'success') => {
-    setToast({ message, type, id: Date.now() })
-  }, [])
-  const dismissToast = useCallback(() => setToast(null), [])
-
-  const handleLogout = useCallback(async () => {
-    await logout()
-    navigate('/login', { replace: true })
-  }, [logout, navigate])
-
-  // Debounce top-bar search input into filters.search
-  useEffect(() => {
-    const trimmed = searchInput.trim()
-    if (trimmed === filters.search) return undefined
-
-    const timer = setTimeout(() => {
-      setFilters((prev) => ({ ...prev, search: trimmed }))
-      setPage(1)
-    }, 250)
-
-    return () => clearTimeout(timer)
-  }, [searchInput, filters.search])
-
-  // Load real user-scoped dashboard statistics
   useEffect(() => {
     const controller = new AbortController()
     const currentKey = statsKey
 
     applicationsApi
       .getStats({ signal: controller.signal })
-      .then((res) => {
-        setStatsState({ key: currentKey, data: res.data, error: '' })
-      })
+      .then((res) => setStatsState({ key: currentKey, data: res.data, error: '' }))
       .catch((error) => {
         if (error?.name === 'AbortError' || error?.status === 401) return
         setStatsState({
           key: currentKey,
           data: null,
-          error: error?.message || 'Unable to load statistics.',
+          error: error?.message || 'Unable to load dashboard statistics.',
         })
       })
 
     return () => controller.abort()
   }, [statsKey])
 
-  // Load recent applications for Dashboard view
   useEffect(() => {
-    if (activeView !== 'dashboard') return undefined
     const controller = new AbortController()
-    const currentKey = recentKey
+    const currentKey = statsKey
 
     applicationsApi
       .list(
-        { sortBy: 'createdAt', order: 'desc', page: 1, limit: RECENT_LIMIT },
+        { sortBy: 'createdAt', order: 'desc', page: 1, limit: 5 },
         { signal: controller.signal },
       )
-      .then((res) => {
-        setRecentState({ key: currentKey, data: res.data || [], error: '' })
-      })
+      .then((res) => setRecentState({ key: currentKey, data: res.data || [], error: '' }))
       .catch((error) => {
         if (error?.name === 'AbortError' || error?.status === 401) return
         setRecentState({
@@ -144,374 +82,204 @@ export function DashboardPage() {
       })
 
     return () => controller.abort()
-  }, [activeView, recentKey])
+  }, [statsKey])
 
-  // Load full filtered/sorted/paginated list for Applications view
-  useEffect(() => {
-    if (activeView !== 'applications') return undefined
-    const controller = new AbortController()
-    const currentKey = listKey
-
-    applicationsApi
-      .list(
-        {
-          search: filters.search,
-          status: filters.status,
-          workMode: filters.workMode,
-          sortBy: filters.sortBy,
-          order: filters.order,
-          page,
-          limit: PAGE_LIMIT,
-        },
-        { signal: controller.signal },
-      )
-      .then((res) => {
-        setListState({
-          key: currentKey,
-          data: res.data || [],
-          pagination: res.pagination || null,
-          error: '',
-        })
-      })
-      .catch((error) => {
-        if (error?.name === 'AbortError' || error?.status === 401) return
-        setListState({
-          key: currentKey,
-          data: [],
-          pagination: null,
-          error: error?.message || 'Unable to load applications.',
-        })
-      })
-
-    return () => controller.abort()
-  }, [activeView, filters, page, listKey])
-
-  // Fetch full application details via GET /api/applications/:id when modal opens
-  useEffect(() => {
-    if (!detailTargetId || !detailKey) return undefined
-    const controller = new AbortController()
-    const currentKey = detailKey
-
-    applicationsApi
-      .getById(detailTargetId, { signal: controller.signal })
-      .then((res) => {
-        setDetailState({ key: currentKey, data: res.data, error: '' })
-      })
-      .catch((error) => {
-        if (error?.name === 'AbortError' || error?.status === 401) return
-        setDetailState({
-          key: currentKey,
-          data: null,
-          error: error?.message || 'Unable to load application details.',
-        })
-      })
-
-    return () => controller.abort()
-  }, [detailTargetId, detailKey])
-
-  // Derived view state
   const statsLoading = statsState.key !== statsKey
   const stats = statsState.data
   const statsError = statsLoading ? '' : statsState.error
 
-  const listLoading = activeView === 'applications' && listState.key !== listKey
-  const applications = listState.data
-  const pagination = listState.pagination
-  const listError = listLoading ? '' : listState.error
-
-  const recentLoading = activeView === 'dashboard' && recentState.key !== recentKey
+  const recentLoading = recentState.key !== statsKey
   const recentApps = recentState.data
   const recentError = recentLoading ? '' : recentState.error
 
-  const detailLoading = Boolean(detailTargetId) && detailState.key !== detailKey
-  const detailApp =
-    detailState.key === detailKey && detailState.data ? detailState.data : detailSeed
-  const detailError = detailLoading ? '' : detailState.error
-
-  const triggerRefresh = useCallback(() => {
-    setRefreshTick((tick) => tick + 1)
-  }, [])
-
-  const handleSearchChange = useCallback(
-    (value) => {
-      setSearchInput(value)
-      if (value.trim() && activeView !== 'applications') {
-        setActiveView('applications')
-      }
-    },
-    [activeView],
-  )
-
-  const handleFilterChange = useCallback((patch) => {
-    setFilters((prev) => ({ ...prev, ...patch }))
-    setPage(1)
-  }, [])
-
-  const handleClearFilters = useCallback(() => {
-    setSearchInput('')
-    setFilters(DEFAULT_FILTERS)
-    setPage(1)
-  }, [])
-
-  const handleStatCardClick = useCallback((status) => {
-    setSearchInput('')
-    setFilters({ ...DEFAULT_FILTERS, status })
-    setPage(1)
-    setActiveView('applications')
-  }, [])
-
-  const hasActiveFilters = Boolean(
-    filters.search ||
-      filters.status ||
-      filters.workMode ||
-      filters.sortBy !== DEFAULT_FILTERS.sortBy ||
-      filters.order !== DEFAULT_FILTERS.order,
-  )
-
-  const handleOpenAdd = useCallback(() => {
-    setEditingApp(null)
-    setFormOpen(true)
-  }, [])
-
-  const handleOpenEdit = useCallback((app) => {
-    setDetailTargetId(null)
-    setDetailSeed(null)
-    setEditingApp(app)
-    setFormOpen(true)
-  }, [])
-
-  const handleCloseForm = useCallback(() => {
-    setFormOpen(false)
-    setEditingApp(null)
-  }, [])
-
-  const handleFormSubmit = useCallback(
-    async (payload) => {
-      if (editingApp?._id) {
-        await applicationsApi.update(editingApp._id, payload)
-        showToast('Application updated successfully.')
-      } else {
-        await applicationsApi.create(payload)
-        showToast('Application added successfully.')
-        setPage(1)
-      }
-      setFormOpen(false)
-      setEditingApp(null)
-      triggerRefresh()
-    },
-    [editingApp, showToast, triggerRefresh],
-  )
-
-  const handleOpenDetail = useCallback((app) => {
-    setDetailSeed(app)
-    setDetailTargetId(app._id)
-  }, [])
-
-  const handleCloseDetail = useCallback(() => {
-    setDetailTargetId(null)
-    setDetailSeed(null)
-  }, [])
-
-  const handleOpenDelete = useCallback((app) => {
-    setDeleteError('')
-    setDeleteTarget(app)
-  }, [])
-
-  const handleCancelDelete = useCallback(() => {
-    if (deleting) return
-    setDeleteTarget(null)
-    setDeleteError('')
-  }, [deleting])
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!deleteTarget || deleting) return
-    setDeleting(true)
-    setDeleteError('')
-
-    try {
-      await applicationsApi.remove(deleteTarget._id)
-      const deletedId = deleteTarget._id
-
-      if (detailTargetId === deletedId) {
-        setDetailTargetId(null)
-        setDetailSeed(null)
-      }
-
-      if (activeView === 'applications' && applications.length === 1 && page > 1) {
-        setPage((prev) => prev - 1)
-      } else {
-        triggerRefresh()
-      }
-
-      setDeleteTarget(null)
-      showToast('Application deleted successfully.')
-    } catch (error) {
-      setDeleteError(error?.message || 'Unable to delete application. Please try again.')
-    } finally {
-      setDeleting(false)
-    }
-  }, [
-    deleteTarget,
-    deleting,
-    detailTargetId,
-    activeView,
-    applications.length,
-    page,
-    triggerRefresh,
-    showToast,
-  ])
-
-  const viewMeta = {
-    dashboard: {
-      title: 'Dashboard',
-      subtitle: firstName
-        ? `Welcome back, ${firstName} — here is your job search overview`
-        : 'Overview of your job search pipeline and recent activity',
-    },
-    applications: {
-      title: 'Applications',
-      subtitle: 'Search, filter, update, and manage every job application',
-    },
-    settings: {
-      title: 'Settings',
-      subtitle: 'Account security and backend connection details',
-    },
+  const goToStatus = (status) => {
+    navigate(status ? `/applications?status=${encodeURIComponent(status)}` : '/applications')
   }
 
-  const currentMeta = viewMeta[activeView] || viewMeta.dashboard
+  const responseRateDisplay =
+    stats && stats.responseRate !== null && stats.responseRate !== undefined
+      ? `${stats.responseRate}%`
+      : '—'
+
+  const responseRateHint =
+    stats && stats.responseDenominator > 0
+      ? `Responded out of ${stats.responseDenominator} submitted`
+      : 'No submitted applications yet'
+
+  const statCards = [
+    {
+      label: 'Total Applications',
+      value: stats?.total ?? 0,
+      hint: 'All tracked roles',
+      icon: Briefcase,
+      iconBg: 'bg-indigo-50 text-indigo-600',
+      valueClass: 'text-slate-900',
+      accentClass: 'bg-indigo-500',
+      onClick: () => goToStatus(''),
+    },
+    {
+      label: 'Applied',
+      value: stats?.byStatus?.Applied ?? 0,
+      hint: 'Awaiting response',
+      icon: Send,
+      iconBg: 'bg-blue-50 text-blue-600',
+      valueClass: 'text-blue-700',
+      accentClass: 'bg-blue-500',
+      onClick: () => goToStatus('Applied'),
+    },
+    {
+      label: 'Interviews',
+      value: stats?.byStatus?.Interview ?? 0,
+      hint: 'Active interview stage',
+      icon: UserCheck,
+      iconBg: 'bg-violet-50 text-violet-600',
+      valueClass: 'text-violet-700',
+      accentClass: 'bg-violet-500',
+      onClick: () => goToStatus('Interview'),
+    },
+    {
+      label: 'Offers',
+      value: stats?.byStatus?.Offer ?? 0,
+      hint: 'Received offers',
+      icon: Trophy,
+      iconBg: 'bg-emerald-50 text-emerald-600',
+      valueClass: 'text-emerald-700',
+      accentClass: 'bg-emerald-500',
+      onClick: () => goToStatus('Offer'),
+    },
+    {
+      label: 'Rejected',
+      value: stats?.byStatus?.Rejected ?? 0,
+      hint: 'Closed applications',
+      icon: XCircle,
+      iconBg: 'bg-rose-50 text-rose-600',
+      valueClass: 'text-rose-700',
+      accentClass: 'bg-rose-500',
+      onClick: () => goToStatus('Rejected'),
+    },
+    {
+      label: 'Response Rate',
+      value: responseRateDisplay,
+      hint: responseRateHint,
+      icon: TrendingUp,
+      iconBg: 'bg-amber-50 text-amber-700',
+      valueClass: 'text-slate-900',
+      accentClass: 'bg-amber-500',
+      onClick: null,
+    },
+  ]
+
+  const isEmptyAccount = !statsLoading && !statsError && stats?.total === 0
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <Sidebar
-        activeView={activeView}
-        onNavigate={setActiveView}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
-        user={user}
-        onLogout={handleLogout}
-      />
+    <div className="space-y-6">
+      {/* Welcome Banner */}
+      <section
+        aria-label="Welcome overview"
+        className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:p-6"
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-indigo-600">
+            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{todayLabel}</span>
+          </div>
+          <h2 className="mt-1.5 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+            Welcome back, {firstName}
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            {statsLoading
+              ? 'Loading your latest job-search summary…'
+              : stats?.total > 0
+                ? `You are tracking ${stats.total} ${stats.total === 1 ? 'application' : 'applications'}${
+                    stats.upcomingFollowUps > 0
+                      ? ` with ${stats.upcomingFollowUps} upcoming ${stats.upcomingFollowUps === 1 ? 'follow-up' : 'follow-ups'}.`
+                      : '.'
+                  }`
+                : 'Ready to organize your job search? Add your first application to get started.'}
+          </p>
+        </div>
 
-      <div className="flex min-h-screen flex-col lg:pl-64">
-        <TopBar
-          title={currentMeta.title}
-          subtitle={currentMeta.subtitle}
-          user={user}
-          onLogout={handleLogout}
-          searchValue={searchInput}
-          onSearchChange={handleSearchChange}
-          onAddClick={handleOpenAdd}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
-        />
+        <button
+          type="button"
+          onClick={openAddModal}
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add Application
+        </button>
+      </section>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          {activeView === 'dashboard' && (
-            <div className="space-y-6">
-              <StatsGrid
-                stats={stats}
-                loading={statsLoading}
-                error={statsError}
-                onRetry={triggerRefresh}
-                onFilterByStatus={handleStatCardClick}
-              />
-
-              <section aria-label="Recent applications" className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-semibold text-slate-900">Recent Applications</h2>
-                    <p className="text-xs text-slate-500">
-                      Your 5 most recently added job applications
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('applications')}
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-indigo-600 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                  >
-                    View all
-                    <ArrowRightIcon className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <ApplicationsTable
-                  applications={recentApps}
-                  pagination={null}
-                  loading={recentLoading}
-                  error={recentError}
-                  hasActiveFilters={false}
-                  onRetry={triggerRefresh}
-                  onView={handleOpenDetail}
-                  onEdit={handleOpenEdit}
-                  onDelete={handleOpenDelete}
-                  onAddClick={handleOpenAdd}
-                  onClearFilters={handleClearFilters}
-                  onPageChange={setPage}
-                  showPagination={false}
-                />
-              </section>
+      {/* Statistics Cards */}
+      {statsError ? (
+        <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-medium text-rose-900">Unable to load statistics</p>
+              <p className="text-xs text-rose-700">{statsError}</p>
             </div>
-          )}
-
-          {activeView === 'applications' && (
-            <div className="space-y-4">
-              <FilterBar
-                filters={filters}
-                hasActiveFilters={hasActiveFilters}
-                onFilterChange={handleFilterChange}
-                onClearFilters={handleClearFilters}
-                totalResults={pagination?.total ?? applications.length}
-              />
-
-              <ApplicationsTable
-                applications={applications}
-                pagination={pagination}
-                loading={listLoading}
-                error={listError}
-                hasActiveFilters={hasActiveFilters}
-                onRetry={triggerRefresh}
-                onView={handleOpenDetail}
-                onEdit={handleOpenEdit}
-                onDelete={handleOpenDelete}
-                onAddClick={handleOpenAdd}
-                onClearFilters={handleClearFilters}
-                onPageChange={setPage}
-                showPagination
-              />
-            </div>
-          )}
-
-          {activeView === 'settings' && <SettingsView user={user} />}
-        </main>
-      </div>
-
-      {formOpen && (
-        <ApplicationFormModal
-          key={editingApp?._id || 'new'}
-          application={editingApp}
-          onClose={handleCloseForm}
-          onSubmit={handleFormSubmit}
-        />
+          </div>
+          <button
+            type="button"
+            onClick={triggerRefresh}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      ) : (
+        <section aria-label="Key metrics">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4 xl:grid-cols-6">
+            {statsLoading
+              ? Array.from({ length: 6 }).map((_, idx) => <StatCardSkeleton key={idx} />)
+              : statCards.map((card) => <StatCard key={card.label} {...card} />)}
+          </div>
+        </section>
       )}
 
-      <ApplicationDetailModal
-        isOpen={Boolean(detailTargetId)}
-        application={detailApp}
-        loading={detailLoading}
-        error={detailError}
-        onRetry={() => setDetailTick((t) => t + 1)}
-        onClose={handleCloseDetail}
-        onEdit={handleOpenEdit}
-        onDelete={handleOpenDelete}
-      />
+      {/* Helpful Getting-Started Empty State when account has 0 applications */}
+      {isEmptyAccount && <EmptyState onAction={openAddModal} />}
 
-      <DeleteConfirmModal
-        application={deleteTarget}
-        deleting={deleting}
-        error={deleteError}
-        onCancel={handleCancelDelete}
-        onConfirm={handleConfirmDelete}
-      />
+      {/* Charts Row */}
+      {!isEmptyAccount && (
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+          <div className="xl:col-span-2">
+            <ApplicationActivityChart activity30d={stats?.activity30d || []} loading={statsLoading} />
+          </div>
+          <div>
+            <StatusDistributionChart
+              stats={stats}
+              loading={statsLoading}
+              onSelectStatus={(status) => goToStatus(status)}
+            />
+          </div>
+        </div>
+      )}
 
-      <Toast toast={toast} onDismiss={dismissToast} />
+      {/* Recent Applications + Right Rail */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <RecentApplications
+            applications={recentApps}
+            loading={recentLoading}
+            error={recentError}
+            onRetry={triggerRefresh}
+            onView={openDetailModal}
+            onEdit={openEditModal}
+            onAddClick={openAddModal}
+          />
+        </div>
+
+        <div className="space-y-5">
+          <UpcomingFollowUps
+            items={stats?.upcomingFollowUpsList || []}
+            loading={statsLoading}
+            onSelect={openDetailModal}
+          />
+          <QuickActions onAddClick={openAddModal} />
+        </div>
+      </div>
     </div>
   )
 }

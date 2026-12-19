@@ -1,0 +1,54 @@
+import { ArrowRight, ListChecks, Plus, Sparkles } from 'lucide-react'
+import { Link } from 'react-router-dom'
+
+export function QuickActions({ onAddClick }) {
+  return (
+    <section
+      aria-label="Quick actions"
+      className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-slate-900">Quick Actions</h2>
+      </div>
+
+      <div className="mt-4 space-y-2.5">
+        <button
+          type="button"
+          onClick={onAddClick}
+          className="flex w-full items-center gap-3 rounded-xl border border-indigo-200/80 bg-indigo-50/70 p-3 text-left transition-colors hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-900">Add Application</p>
+            <p className="text-xs text-slate-500">Log a new role or saved job posting</p>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-indigo-500" aria-hidden="true" />
+        </button>
+
+        <Link
+          to="/applications"
+          className="flex w-full items-center gap-3 rounded-xl border border-slate-200/80 bg-white p-3 text-left transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+            <ListChecks className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-900">Manage Applications</p>
+            <p className="text-xs text-slate-500">Search, filter, sort, and update statuses</p>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+        </Link>
+
+        <div className="flex items-start gap-2.5 rounded-xl bg-slate-50/80 p-3 text-xs text-slate-500 ring-1 ring-inset ring-slate-200/60">
+          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-500" aria-hidden="true" />
+          <p>
+            <strong className="font-medium text-slate-700">Coming soon:</strong> Kanban board,
+            interview calendar, resume vault, and automated reminders.
+          </p>
+        </div>
+      </div>
+    </section>
+  )
+}

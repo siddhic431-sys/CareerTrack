@@ -1,34 +1,16 @@
 import { formatDate } from '../utils/format'
+import { EmptyState } from './EmptyState'
 import {
   AlertCircleIcon,
-  BriefcaseIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   EditIcon,
   EyeIcon,
-  PlusIcon,
   RefreshIcon,
   TrashIcon,
 } from './Icons'
+import { TableSkeleton } from './LoadingSkeleton'
 import { StatusBadge, WorkModeBadge } from './StatusBadge'
-
-function LoadingSkeleton() {
-  return (
-    <div className="divide-y divide-slate-100" aria-busy="true" aria-label="Loading applications">
-      {[0, 1, 2, 3, 4].map((row) => (
-        <div key={row} className="flex items-center justify-between gap-4 px-5 py-4">
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="h-4 w-40 animate-pulse rounded bg-slate-100" />
-            <div className="h-3 w-56 animate-pulse rounded bg-slate-100" />
-          </div>
-          <div className="hidden h-6 w-20 animate-pulse rounded-full bg-slate-100 sm:block" />
-          <div className="hidden h-4 w-24 animate-pulse rounded bg-slate-100 md:block" />
-          <div className="h-7 w-20 animate-pulse rounded bg-slate-100" />
-        </div>
-      ))}
-    </div>
-  )
-}
 
 export function ApplicationsTable({
   applications,
@@ -73,40 +55,21 @@ export function ApplicationsTable({
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xs">
       {loading ? (
-        <LoadingSkeleton />
+        <TableSkeleton rows={5} />
       ) : applications.length === 0 ? (
-        <div className="px-6 py-14 text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-            <BriefcaseIcon className="h-6 w-6" />
-          </span>
-          <h3 className="mt-4 text-sm font-semibold text-slate-900">
-            {hasActiveFilters ? 'No matching applications' : 'No job applications yet'}
-          </h3>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
-            {hasActiveFilters
-              ? 'Try adjusting or clearing your search and filters to see more results.'
-              : 'Add your first application to start tracking interviews, offers, and follow-ups.'}
-          </p>
-          <div className="mt-5 flex items-center justify-center gap-2.5">
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={onClearFilters}
-                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              >
-                Clear filters
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onAddClick}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
-              >
-                <PlusIcon className="h-4 w-4" />
-                Add Application
-              </button>
-            )}
-          </div>
+        <div className="p-5">
+          {hasActiveFilters ? (
+            <EmptyState
+              compact
+              showTips={false}
+              title="No matching applications"
+              description="Try adjusting or clearing your search and filters to see more results."
+              actionLabel="Clear filters"
+              onAction={onClearFilters}
+            />
+          ) : (
+            <EmptyState onAction={onAddClick} />
+          )}
         </div>
       ) : (
         <>

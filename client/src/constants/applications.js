@@ -18,30 +18,37 @@ export const STATUS_BADGE_STYLES = Object.freeze({
   Saved: {
     badge: 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-300/70',
     dot: 'bg-slate-500',
+    chartColor: '#64748b',
   },
   Applied: {
     badge: 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200',
     dot: 'bg-blue-500',
+    chartColor: '#3b82f6',
   },
   Assessment: {
     badge: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
     dot: 'bg-amber-500',
+    chartColor: '#f59e0b',
   },
   Interview: {
     badge: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200',
     dot: 'bg-violet-500',
+    chartColor: '#7c3aed',
   },
   Offer: {
     badge: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200',
     dot: 'bg-emerald-500',
+    chartColor: '#10b981',
   },
   Rejected: {
     badge: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200',
     dot: 'bg-rose-500',
+    chartColor: '#f43f5e',
   },
   Withdrawn: {
     badge: 'bg-zinc-100 text-zinc-600 ring-1 ring-inset ring-zinc-300/70',
     dot: 'bg-zinc-400',
+    chartColor: '#a1a1aa',
   },
 })
 

@@ -158,11 +158,21 @@ const getApplications = async (req, res) => {
 
 /**
  * GET /api/applications/stats
- * Returns aggregated dashboard statistics scoped to the authenticated user.
+ * Returns aggregated dashboard statistics, 30-day activity series, upcoming follow-ups,
+ * and accurate response rate scoped strictly to the authenticated user.
  */
 const getApplicationStats = async (req, res) => {
-  const startOfToday = new Date();
+  const now = new Date();
+  const startOfToday = new Date(now);
   startOfToday.setUTCHours(0, 0, 0, 0);
+
+  const ACTIVITY_DAYS = 30;
+  const startOfActivityWindow = new Date(startOfToday);
+  startOfActivityWindow.setUTCDate(startOfActivityWindow.getUTCDate() - (ACTIVITY_DAYS - 1));
+
+  const endOfToday = new Date(startOfToday);
+  endOfToday.setUTCDate(endOfToday.getUTCDate() + 1);
+
   const ownerObjectId = new mongoose.Types.ObjectId(req.user.id);
 
   const [result] = await JobApplication.aggregate([
@@ -180,6 +190,49 @@ const getApplicationStats = async (req, res) => {
             },
           },
           { $count: "count" },
+        ],
+        upcomingFollowUpsList: [
+          {
+            $match: {
+              nextFollowUpDate: { $gte: startOfToday },
+              status: { $nin: ["Rejected", "Withdrawn", "Offer"] },
+            },
+          },
+          { $sort: { nextFollowUpDate: 1, _id: 1 } },
+          { $limit: 5 },
+          {
+            $project: {
+              _id: 1,
+              company: 1,
+              role: 1,
+              status: 1,
+              nextFollowUpDate: 1,
+            },
+          },
+        ],
+        activity: [
+          {
+            $addFields: {
+              effectiveDate: { $ifNull: ["$appliedDate", "$createdAt"] },
+            },
+          },
+          {
+            $match: {
+              effectiveDate: { $gte: startOfActivityWindow, $lt: endOfToday },
+            },
+          },
+          {
+            $group: {
+              _id: {
+                $dateToString: {
+                  format: "%Y-%m-%d",
+                  date: "$effectiveDate",
+                  timezone: "UTC",
+                },
+              },
+              count: { $sum: 1 },
+            },
+          },
         ],
       },
     },
@@ -205,8 +258,31 @@ const getApplicationStats = async (req, res) => {
     }
   }
 
+  // Build zero-filled 30-day UTC series so empty days render cleanly on charts
+  const activityCounts = new Map();
+  for (const entry of result?.activity || []) {
+    activityCounts.set(entry._id, entry.count);
+  }
+  const activity30d = [];
+  for (let i = 0; i < ACTIVITY_DAYS; i++) {
+    const day = new Date(startOfActivityWindow);
+    day.setUTCDate(startOfActivityWindow.getUTCDate() + i);
+    const key = day.toISOString().slice(0, 10);
+    activity30d.push({ date: key, count: activityCounts.get(key) || 0 });
+  }
+
+  // Response rate = (Assessment + Interview + Offer) / (Applied + Assessment + Interview + Offer + Rejected)
+  // Returns null (never a fabricated 0%) when no submitted applications exist yet.
+  const respondedCount = byStatus.Assessment + byStatus.Interview + byStatus.Offer;
+  const responseDenominator = respondedCount + byStatus.Applied + byStatus.Rejected;
+  const responseRate =
+    responseDenominator > 0
+      ? Math.round((respondedCount / responseDenominator) * 1000) / 10
+      : null;
+
   const total = result?.totalCount?.[0]?.count || 0;
   const upcomingFollowUps = result?.upcomingFollowUps?.[0]?.count || 0;
+  const upcomingFollowUpsList = result?.upcomingFollowUpsList || [];
 
   return res.status(200).json({
     success: true,
@@ -215,6 +291,10 @@ const getApplicationStats = async (req, res) => {
       byStatus,
       byWorkMode,
       upcomingFollowUps,
+      upcomingFollowUpsList,
+      responseRate,
+      responseDenominator,
+      activity30d,
     },
   });
 };
