@@ -102,14 +102,14 @@ export function SettingsView({ user }) {
             <dd className="text-slate-700">{user?.email || '—'}</dd>
           </div>
           <div className="flex items-center justify-between px-4 py-3 text-sm">
-            <dt className="text-slate-500">Token storage</dt>
-            <dd className="text-xs font-medium text-indigo-700">In-memory only</dd>
+            <dt className="text-slate-500">Session protection</dt>
+            <dd className="text-xs font-medium text-emerald-700">HttpOnly cookies + CSRF</dd>
           </div>
         </dl>
         <p className="mt-3 text-xs leading-relaxed text-slate-500">
-          Bearer JWT tokens are kept exclusively in memory (never in localStorage). Refreshing the
-          page ends your current session and asks you to sign in again. For production hardening,
-          HttpOnly cookie-based sessions are recommended.
+          Sessions use short-lived HttpOnly access cookies paired with rotating, revocable refresh
+          sessions stored as hashes in MongoDB. No authentication tokens are accessible to
+          JavaScript or stored in browser storage.
         </p>
       </section>
     </div>

@@ -23,7 +23,7 @@ export function AuthLayout({ title, subtitle, children, footer }) {
 
         <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-slate-400">
           <LockIcon className="h-3.5 w-3.5 shrink-0" />
-          <span>Your session token is kept in memory only and cleared on refresh.</span>
+          <span>Protected by HttpOnly cookie sessions and CSRF verification.</span>
         </p>
       </div>
     </div>

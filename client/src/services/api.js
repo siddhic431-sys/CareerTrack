@@ -1,12 +1,11 @@
 /**
  * Reusable HTTP client for the CareerTrack backend API.
- * Uses VITE_API_URL when explicitly set, otherwise defaults to '/api'
- * so the Vite dev proxy forwards requests to the backend server.
+ * Uses HttpOnly cookies (credentials: 'include') for authentication —
+ * NO auth tokens are ever read by JavaScript or stored in localStorage/sessionStorage.
  *
- * Security note: Bearer JWTs are stored strictly in module memory — never in
- * localStorage/sessionStorage and never logged. A full page refresh clears the
- * token and requires signing in again. For production hardening, migrating to
- * HttpOnly, Secure, SameSite cookie-based sessions is recommended.
+ * State-changing requests automatically fetch and attach a double-submit X-CSRF-Token header.
+ * Concurrent 401 responses share a single-flight POST /api/auth/refresh call to avoid
+ * refresh token rotation races and replay triggers.
  */
 
 const rawBaseUrl = import.meta.env?.VITE_API_URL
@@ -15,18 +14,17 @@ export const API_BASE_URL = (rawBaseUrl && rawBaseUrl.trim() ? rawBaseUrl.trim()
   '',
 )
 
-let authToken = null
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+let csrfToken = null
+let csrfPromise = null
+let refreshPromise = null
 let unauthorizedHandler = null
 
-export const setAuthToken = (token) => {
-  authToken = typeof token === 'string' && token.trim() ? token.trim() : null
+export const clearCsrfToken = () => {
+  csrfToken = null
+  csrfPromise = null
 }
-
-export const clearAuthToken = () => {
-  authToken = null
-}
-
-export const getAuthToken = () => authToken
 
 export const setUnauthorizedHandler = (handler) => {
   unauthorizedHandler = typeof handler === 'function' ? handler : null
@@ -74,9 +72,90 @@ const parseResponseBody = async (response) => {
   return text || null
 }
 
+/**
+ * Fetches and caches the CSRF token from GET /api/auth/csrf (single-flight).
+ */
+export const ensureCsrfToken = async (forceRefresh = false) => {
+  if (!forceRefresh && csrfToken) return csrfToken
+  if (!forceRefresh && csrfPromise) return csrfPromise
+
+  csrfPromise = (async () => {
+    const response = await fetch(buildUrl('/auth/csrf'), {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    })
+
+    if (!response.ok) {
+      throw new ApiError('Unable to initialize security token.', { status: response.status })
+    }
+
+    const data = await parseResponseBody(response)
+    const token = data?.data?.csrfToken
+    if (typeof token !== 'string' || !token) {
+      throw new ApiError('Security token response was invalid.', { status: response.status })
+    }
+
+    csrfToken = token
+    return token
+  })()
+
+  try {
+    return await csrfPromise
+  } finally {
+    csrfPromise = null
+  }
+}
+
+/**
+ * Single-flight session refresh so concurrent 401 responses trigger only one rotation.
+ */
+const refreshSession = async () => {
+  if (refreshPromise) return refreshPromise
+
+  refreshPromise = (async () => {
+    const token = await ensureCsrfToken()
+    const response = await fetch(buildUrl('/auth/refresh'), {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        'X-CSRF-Token': token,
+      },
+    })
+
+    if (!response.ok) {
+      const data = await parseResponseBody(response).catch(() => null)
+      throw new ApiError(
+        (data && typeof data === 'object' && data.message) ||
+          'Your session has expired. Please sign in again.',
+        { status: response.status, data },
+      )
+    }
+
+    return parseResponseBody(response)
+  })()
+
+  try {
+    return await refreshPromise
+  } finally {
+    refreshPromise = null
+  }
+}
+
 const request = async (
   endpoint,
-  { method = 'GET', body, params, headers, signal, skipAuth = false } = {},
+  {
+    method = 'GET',
+    body,
+    params,
+    headers,
+    signal,
+    skipRefresh = false,
+    skipUnauthorizedRedirect = false,
+    _retried = false,
+    _csrfRetried = false,
+  } = {},
 ) => {
   const url = buildUrl(endpoint, params)
   const requestHeaders = {
@@ -84,13 +163,14 @@ const request = async (
     ...headers,
   }
 
-  const usedToken = !skipAuth ? authToken : null
-  if (usedToken) {
-    requestHeaders.Authorization = `Bearer ${usedToken}`
+  if (MUTATING_METHODS.has(method)) {
+    const token = await ensureCsrfToken()
+    requestHeaders['X-CSRF-Token'] = token
   }
 
   const fetchOptions = {
     method,
+    credentials: 'include',
     headers: requestHeaders,
     signal,
   }
@@ -128,19 +208,60 @@ const request = async (
       `Request failed with status ${response.status}`
     const details = data && typeof data === 'object' ? data.details || null : null
 
+    // Retry once with a fresh CSRF token if the cookie rotated out of sync
+    if (
+      response.status === 403 &&
+      MUTATING_METHODS.has(method) &&
+      !_csrfRetried &&
+      /csrf/i.test(message)
+    ) {
+      await ensureCsrfToken(true)
+      return request(endpoint, {
+        method,
+        body,
+        params,
+        headers,
+        signal,
+        skipRefresh,
+        skipUnauthorizedRedirect,
+        _retried,
+        _csrfRetried: true,
+      })
+    }
+
+    // Attempt single-flight refresh once on protected 401 responses
+    if (response.status === 401 && !skipRefresh && !_retried) {
+      try {
+        await refreshSession()
+        return request(endpoint, {
+          method,
+          body,
+          params,
+          headers,
+          signal,
+          skipRefresh,
+          skipUnauthorizedRedirect,
+          _retried: true,
+          _csrfRetried,
+        })
+      } catch (refreshError) {
+        if (!skipUnauthorizedRedirect && unauthorizedHandler) {
+          unauthorizedHandler(refreshError)
+        }
+        throw refreshError
+      }
+    }
+
     const apiError = new ApiError(message, {
       status: response.status,
       details,
       data,
     })
 
-    // Only treat 401 as session expiration for authenticated requests that actually carried a token
-    // Ignore stale 401s from a previously cleared/replaced token and never fire on login/register
     if (
       response.status === 401 &&
-      !skipAuth &&
-      usedToken &&
-      authToken === usedToken &&
+      !skipRefresh &&
+      !skipUnauthorizedRedirect &&
       unauthorizedHandler
     ) {
       unauthorizedHandler(apiError)
@@ -159,4 +280,4 @@ export const api = {
   delete: (endpoint, options = {}) => request(endpoint, { ...options, method: 'DELETE' }),
 }
 
-export const checkHealth = (options = {}) => api.get('/health', { ...options, skipAuth: true })
+export const checkHealth = (options = {}) => api.get('/health', { ...options, skipRefresh: true })

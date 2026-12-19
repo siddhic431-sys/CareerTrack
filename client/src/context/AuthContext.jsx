@@ -1,52 +1,44 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  clearAuthToken,
-  getAuthToken,
-  setAuthToken,
-  setUnauthorizedHandler,
-} from '../services/api'
+import { clearCsrfToken, setUnauthorizedHandler } from '../services/api'
 import { authApi } from '../services/auth'
 import { AuthContext } from './authContextInstance'
 
 /**
- * Centralized authentication state provider using in-memory Bearer JWT storage.
- * No tokens or passwords are ever written to localStorage or sessionStorage.
+ * Centralized authentication state provider backed by HttpOnly cookie sessions
+ * with automatic silent refresh and CSRF protection.
+ * No tokens or passwords are ever stored in JavaScript state, localStorage, or sessionStorage.
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  const [loading, setLoading] = useState(() => Boolean(getAuthToken()))
+  const [loading, setLoading] = useState(true)
   const [sessionMessage, setSessionMessage] = useState('')
 
   const handleSessionExpired = useCallback((error) => {
-    clearAuthToken()
     setUser(null)
     setSessionMessage(
-      error?.message === 'Token has expired'
-        ? 'Your session has expired. Please sign in again.'
-        : 'Your session is no longer valid. Please sign in again.',
+      error?.message && /expired|revoked|session/i.test(error.message)
+        ? error.message
+        : 'Your session has expired. Please sign in again.',
     )
   }, [])
 
-  // Register global 401 handler for authenticated requests only
+  // Register global 401 handler for expired/revoked protected sessions
   useEffect(() => {
     setUnauthorizedHandler(handleSessionExpired)
     return () => setUnauthorizedHandler(null)
   }, [handleSessionExpired])
 
-  // If an in-memory token exists on mount, validate it with GET /api/auth/me
+  // Restore session on initial load / page refresh (auto-refreshes via HttpOnly cookie if needed)
   useEffect(() => {
-    const token = getAuthToken()
-    if (!token) return undefined
-
     const controller = new AbortController()
+
     authApi
-      .getMe({ signal: controller.signal })
+      .getMe({ signal: controller.signal, skipUnauthorizedRedirect: true })
       .then((res) => {
         setUser(res.data?.user || null)
       })
       .catch((error) => {
         if (error?.name === 'AbortError') return
-        clearAuthToken()
         setUser(null)
       })
       .finally(() => {
@@ -61,8 +53,7 @@ export function AuthProvider({ children }) {
       email: email.trim().toLowerCase(),
       password,
     })
-    const { token, user: authenticatedUser } = res.data
-    setAuthToken(token)
+    const authenticatedUser = res.data?.user
     setUser(authenticatedUser)
     setSessionMessage('')
     return authenticatedUser
@@ -74,17 +65,22 @@ export function AuthProvider({ children }) {
       email: email.trim().toLowerCase(),
       password,
     })
-    const { token, user: registeredUser } = res.data
-    setAuthToken(token)
+    const registeredUser = res.data?.user
     setUser(registeredUser)
     setSessionMessage('')
     return registeredUser
   }, [])
 
-  const logout = useCallback(() => {
-    clearAuthToken()
-    setUser(null)
-    setSessionMessage('')
+  const logout = useCallback(async () => {
+    try {
+      await authApi.logout()
+    } catch {
+      // Even if network logout fails, clear client view state cleanly
+    } finally {
+      clearCsrfToken()
+      setUser(null)
+      setSessionMessage('')
+    }
   }, [])
 
   const clearSessionMessage = useCallback(() => {

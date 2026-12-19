@@ -1,6 +1,6 @@
-const rateLimit = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
 const mongoose = require("mongoose");
-const { verifyAccessToken } = require("../config/auth");
+const { ACCESS_COOKIE_NAME, verifyAccessToken } = require("../config/auth");
 const { User } = require("../models/User");
 
 const createAuthError = (message) => {
@@ -24,23 +24,31 @@ const authRateLimiter = rateLimit({
 });
 
 /**
- * Verifies Bearer JWT token and attaches the authenticated user to req.user.
+ * Rate limiter specifically for refresh token rotation endpoint.
+ */
+const refreshRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many session refresh attempts. Please sign in again later.",
+  },
+});
+
+/**
+ * Verifies the short-lived HttpOnly access cookie and attaches the authenticated user to req.user.
  */
 const requireAuth = async (req, _res, next) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || typeof authHeader !== "string") {
+  const token = req.cookies?.[ACCESS_COOKIE_NAME];
+  if (!token || typeof token !== "string" || !token.trim()) {
     return next(createAuthError("Authentication token is required"));
   }
 
-  const parts = authHeader.split(" ");
-  if (parts.length !== 2 || parts[0] !== "Bearer" || !parts[1].trim()) {
-    return next(createAuthError("Invalid authorization header format"));
-  }
-
-  const token = parts[1].trim();
   let payload;
   try {
-    payload = verifyAccessToken(token);
+    payload = verifyAccessToken(token.trim());
   } catch (error) {
     if (error?.name === "TokenExpiredError") {
       return next(createAuthError("Token has expired"));
@@ -69,5 +77,6 @@ const requireAuth = async (req, _res, next) => {
 
 module.exports = {
   authRateLimiter,
+  refreshRateLimiter,
   requireAuth,
 };

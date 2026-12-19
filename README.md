@@ -9,7 +9,7 @@ CareerTrack is a full-stack **Job Application Tracking System** built with React
 - **Search, Filter, Sort & Pagination:** Debounced search by company, role, or location; filter by status and work mode; sort by supported fields (`asc`/`desc`); server-side pagination.
 - **Responsive UI:** Fixed desktop sidebar, slide-over mobile navigation drawer, scrollable data table on tablet/desktop, and clean card layout on mobile.
 - **Validation & Security:** Client-side and server-side validation, strict field allowlisting against mass assignment, safe `http://`/`https://` URL checks, centralized error handling, origin-restricted CORS, graceful shutdown, and environment-based credential management.
-- **Authentication & Data Isolation:** Full-stack JWT authentication (`register`, `login`, `me`) with bcrypt password hashing (12 rounds, 72 UTF-8 byte max enforced on both frontend and backend), rate limiting, protected React Router routes, in-memory Bearer token storage, and strict per-user `owner` scoping on all `/api/applications` endpoints.
+- **Authentication & Security:** HttpOnly cookie-based authentication with short-lived JWT access tokens (`15m`), rotating revocable refresh sessions stored as SHA-256 hashes in MongoDB (with replay detection), double-submit CSRF protection (`X-CSRF-Token`), Helmet security headers, NoSQL operator injection guards, rate limiting, bcrypt password hashing (12 rounds, 72 UTF-8 byte max), protected React Router routes, and strict per-user `owner` scoping on all `/api/applications` endpoints.
 
 ## Technology Stack
 
@@ -89,10 +89,12 @@ CareerTrack/
    MONGO_URI=mongodb://<username>:<password>@<cluster-shard-hosts>/careertrack?ssl=true&replicaSet=<replica-set>&authSource=admin
    CLIENT_URL=http://localhost:5173
    JWT_SECRET=replace_with_a_long_random_secret_at_least_32_characters
-   JWT_EXPIRES_IN=7d
+   ACCESS_TOKEN_EXPIRES_IN=15m
+   REFRESH_TOKEN_DAYS=7
+   TRUST_PROXY=0
    ```
 
-   > **Important:** Remove any `<` and `>` placeholder brackets around credentials, include `/careertrack` before `?`, generate a strong `JWT_SECRET` (≥ 32 chars, e.g. `node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"`), and never commit `.env` files to Git.
+   > **Important:** Remove any `<` and `>` placeholder brackets around credentials, include `/careertrack` before `?`, generate a strong `JWT_SECRET` (≥ 32 chars, e.g. `node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"`), set `TRUST_PROXY=1` only behind a single trusted reverse proxy, and never commit `.env` files to Git.
 
 2. **Frontend (optional)** — during local development the Vite proxy automatically forwards `/api` requests to `http://localhost:5000`. For production or custom API hosts, copy `client/.env.example` to `client/.env` and set:
 
@@ -132,6 +134,7 @@ npm run dev
 |---|---|---|
 | `server/` | `npm run dev` | Start API with `nodemon` auto-reload |
 | `server/` | `npm start` | Start API in production mode (`node server.js`) |
+| `server/` | `npm test` | Run automated security, auth & data-isolation regression tests (`node --test`) |
 | `client/` | `npm run dev` | Start Vite dev server on port `5173` |
 | `client/` | `npm run build` | Build production bundle into `client/dist/` |
 | `client/` | `npm run preview` | Preview built frontend locally |
@@ -147,12 +150,13 @@ npm run dev
 | `/dashboard` | Protected | Personalized dashboard, applications CRUD, filters & settings |
 | `*` | Redirect | Unknown routes redirect cleanly to `/dashboard` or `/login` |
 
-### Session Storage Limitation & Production Recommendation
+### Persistent Session & CSRF Behavior
 
-- Bearer JWT tokens are stored **strictly in JavaScript module memory** (never in `localStorage` or `sessionStorage`), reducing XSS token-exfiltration risk.
-- **Limitation:** Because tokens live only in memory, a full browser page refresh clears the session and redirects back to `/login`.
-- **Expired/invalid tokens:** Any `401` on a protected request clears authentication state and redirects to `/login` with a session-expired notice. Invalid credentials on `/login` (`401`) are handled inline and do **not** trigger session expiration.
-- **Production hardening recommendation:** Migrate from Bearer JWT headers in memory to **`HttpOnly`, `Secure`, `SameSite=Lax/Strict` cookie-based sessions** (with CSRF protection and optional refresh tokens) so sessions survive page reloads safely.
+- **HttpOnly Cookie Sessions:** No authentication tokens are returned in JSON response bodies or stored in `localStorage`/`sessionStorage`. Access tokens (`ct_access`, `Path=/api`, `15m`) and rotating refresh tokens (`ct_refresh`, `Path=/api/auth`, `7d`) use `HttpOnly`, `SameSite=Lax`, and `Secure` automatically when `NODE_ENV=production`.
+- **Page Refresh Persistence:** On load, the frontend verifies `GET /api/auth/me` (silently refreshing via single-flight `POST /api/auth/refresh` if the short-lived access cookie expired) so sessions survive browser refreshes cleanly.
+- **Rotation & Replay Protection:** Refresh tokens are stored in MongoDB (`refresh_sessions`) only as SHA-256 hashes. Every refresh atomically rotates the token; replaying a previously rotated token revokes the entire session family.
+- **Logout Revocation:** `POST /api/auth/logout` revokes the entire session family server-side, clears all auth/CSRF cookies, and wipes private dashboard state.
+- **CSRF Protection:** All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require a valid double-submit `ct_csrf` cookie + matching `X-CSRF-Token` header (fetched from `GET /api/auth/csrf`) and matching allowed `Origin`.
 
 ## API Overview
 
@@ -164,18 +168,15 @@ Base URL: `/api`
 |---|---|---|
 | `GET` | `/` | API welcome response |
 | `GET` | `/api/health` | Server & MongoDB connection health check |
-| `POST` | `/api/auth/register` | Register a new account (rate-limited; returns user + JWT) |
-| `POST` | `/api/auth/login` | Log in with email & password (rate-limited; returns user + JWT) |
+| `GET` | `/api/auth/csrf` | Issue or reuse the double-submit CSRF cookie & token |
+| `POST` | `/api/auth/register` | Register a new account (CSRF + rate-limited; sets HttpOnly cookies) |
+| `POST` | `/api/auth/login` | Log in with email & password (CSRF + rate-limited; sets HttpOnly cookies) |
+| `POST` | `/api/auth/refresh` | Rotate refresh token & reissue access cookie (CSRF + rate-limited) |
+| `POST` | `/api/auth/logout` | Revoke session family server-side & clear cookies (CSRF) |
 
 ### Protected Endpoints
 
-All protected endpoints require the HTTP header:
-
-```text
-Authorization: Bearer <your_jwt_token>
-```
-
-Missing, invalid, or expired tokens return `401 Unauthorized`.
+Protected endpoints authenticate via the **`ct_access` HttpOnly cookie** (sent automatically with `credentials: 'include'`). State-changing requests also require the `X-CSRF-Token` header.
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -183,7 +184,7 @@ Missing, invalid, or expired tokens return `401 Unauthorized`.
 | `GET` | `/api/applications/stats` | Aggregated counts & follow-ups for the authenticated user only |
 | `GET` | `/api/applications` | List the authenticated user's applications (`search`, `status`, `workMode`, `sortBy`, `order`, `page`, `limit`) |
 | `GET` | `/api/applications/:id` | Fetch a single owned application (`404` if missing or owned by another user) |
-| `POST` | `/api/applications` | Create a new application (server assigns `owner` from JWT) |
+| `POST` | `/api/applications` | Create a new application (server assigns `owner` from authenticated session) |
 | `PATCH` | `/api/applications/:id` | Update allowlisted fields on an owned application (`owner` cannot be changed) |
 | `DELETE` | `/api/applications/:id` | Delete an owned application (`404` if missing or owned by another user) |
 
@@ -194,15 +195,16 @@ Responses follow a consistent envelope:
 ## Security Notes
 
 - Database credentials and `JWT_SECRET` exist only in `server/.env` (ignored by root and backend `.gitignore` files).
+- `helmet` security headers, explicit `trust proxy` opt-in (`TRUST_PROXY=1`), `100kb` JSON body limit, `Cache-Control: no-store` on private routes, and recursive NoSQL injection / prototype-pollution checks are enabled.
 - `validateMongoUri()` fails safely on missing/malformed URIs, placeholder `<`/`>` characters, or invalid database names without logging secrets.
-- Passwords are validated against bcrypt's 72-byte UTF-8 limit on both register and login, hashed with bcrypt (cost `12`), and stripped from all API responses.
-- JWTs are strictly pinned to `HS256` and verified against a live user record in MongoDB on every protected request.
+- Passwords are validated against bcrypt's 72-byte UTF-8 limit on both frontend and backend, hashed with bcrypt (cost `12`), and stripped from all API responses.
+- JWT access tokens are strictly pinned to `HS256` with `type: "access"`, verified against a live user record on every protected request.
 - Every `/api/applications` query and aggregation is scoped to `req.user.id`; cross-user ID lookups return `404` to avoid disclosing record existence.
 - API validation strips unknown properties (including client-supplied `owner` fields) to prevent mass assignment and enforces strict 24-character hex ObjectIds.
 - Job URLs only accept `http://` and `https://` protocols on both backend and frontend.
 
 ## Roadmap
 
-- HttpOnly cookie-based sessions with refresh tokens for production persistence
-- Automated unit and integration test suites (`npm test`)
 - Application analytics charts and CSV export
+- Email verification & password reset flows
+- Production deployment checklist & CI workflow

@@ -80,8 +80,8 @@ export function DashboardPage() {
   }, [])
   const dismissToast = useCallback(() => setToast(null), [])
 
-  const handleLogout = useCallback(() => {
-    logout()
+  const handleLogout = useCallback(async () => {
+    await logout()
     navigate('/login', { replace: true })
   }, [logout, navigate])
 
