@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const {
   JobApplication,
   WORK_MODES,
@@ -54,10 +55,13 @@ const parsePositiveInt = (raw, defaultValue, { min = 1, max = Infinity, field })
 
 /**
  * POST /api/applications
- * Creates a new job application using validated, allowlisted fields.
+ * Creates a new job application owned by the authenticated user.
  */
 const createApplication = async (req, res) => {
-  const application = await JobApplication.create(req.sanitizedBody);
+  const application = await JobApplication.create({
+    ...req.sanitizedBody,
+    owner: req.user.id,
+  });
 
   return res.status(201).json({
     success: true,
@@ -68,12 +72,12 @@ const createApplication = async (req, res) => {
 
 /**
  * GET /api/applications
- * Supports search (company, role, location), status & workMode filters, sorting, and pagination.
+ * Lists only the authenticated user's applications with search, filters, sorting, and pagination.
  */
 const getApplications = async (req, res) => {
   const { search, status, workMode, sortBy = "createdAt", order = "desc" } = req.query;
 
-  const filter = {};
+  const filter = { owner: req.user.id };
 
   if (typeof search === "string" && search.trim()) {
     const pattern = new RegExp(escapeRegex(search.trim()), "i");
@@ -154,13 +158,15 @@ const getApplications = async (req, res) => {
 
 /**
  * GET /api/applications/stats
- * Returns aggregated dashboard statistics (total, counts by status & workMode, upcoming follow-ups).
+ * Returns aggregated dashboard statistics scoped to the authenticated user.
  */
-const getApplicationStats = async (_req, res) => {
+const getApplicationStats = async (req, res) => {
   const startOfToday = new Date();
   startOfToday.setUTCHours(0, 0, 0, 0);
+  const ownerObjectId = new mongoose.Types.ObjectId(req.user.id);
 
   const [result] = await JobApplication.aggregate([
+    { $match: { owner: ownerObjectId } },
     {
       $facet: {
         totalCount: [{ $count: "count" }],
@@ -215,10 +221,13 @@ const getApplicationStats = async (_req, res) => {
 
 /**
  * GET /api/applications/:id
- * Fetches a single job application by ID.
+ * Fetches a single job application owned by the authenticated user.
  */
 const getApplicationById = async (req, res) => {
-  const application = await JobApplication.findById(req.params.id).lean();
+  const application = await JobApplication.findOne({
+    _id: req.params.id,
+    owner: req.user.id,
+  }).lean();
 
   if (!application) {
     throw createHttpError(404, "Job application not found");
@@ -232,11 +241,11 @@ const getApplicationById = async (req, res) => {
 
 /**
  * PATCH /api/applications/:id
- * Updates allowlisted fields on a job application with full schema validation.
+ * Updates allowlisted fields on an application owned by the authenticated user.
  */
 const updateApplication = async (req, res) => {
-  const updated = await JobApplication.findByIdAndUpdate(
-    req.params.id,
+  const updated = await JobApplication.findOneAndUpdate(
+    { _id: req.params.id, owner: req.user.id },
     { $set: req.sanitizedBody },
     { returnDocument: "after", runValidators: true }
   ).lean();
@@ -254,10 +263,13 @@ const updateApplication = async (req, res) => {
 
 /**
  * DELETE /api/applications/:id
- * Deletes a job application by ID.
+ * Deletes a job application owned by the authenticated user.
  */
 const deleteApplication = async (req, res) => {
-  const deleted = await JobApplication.findByIdAndDelete(req.params.id).lean();
+  const deleted = await JobApplication.findOneAndDelete({
+    _id: req.params.id,
+    owner: req.user.id,
+  }).lean();
 
   if (!deleted) {
     throw createHttpError(404, "Job application not found");

@@ -37,6 +37,12 @@ const isValidEmail = (value) => {
 
 const jobApplicationSchema = new mongoose.Schema(
   {
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: [true, "Application owner is required"],
+      index: true,
+    },
     company: {
       type: String,
       required: [true, "Company name is required"],
@@ -126,11 +132,11 @@ const jobApplicationSchema = new mongoose.Schema(
   }
 );
 
-// Indexes for filtering, sorting, and keyword search
-jobApplicationSchema.index({ status: 1, createdAt: -1 });
-jobApplicationSchema.index({ workMode: 1 });
-jobApplicationSchema.index({ appliedDate: -1 });
-jobApplicationSchema.index({ nextFollowUpDate: 1 });
+// Owner-scoped indexes for isolated filtering, sorting, and keyword search
+jobApplicationSchema.index({ owner: 1, status: 1, createdAt: -1 });
+jobApplicationSchema.index({ owner: 1, workMode: 1 });
+jobApplicationSchema.index({ owner: 1, appliedDate: -1 });
+jobApplicationSchema.index({ owner: 1, nextFollowUpDate: 1 });
 jobApplicationSchema.index(
   { company: "text", role: "text", location: "text", notes: "text" },
   { name: "job_application_search_text" }

@@ -35,6 +35,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [true, "Password is required"],
       minlength: [8, "Password must be at least 8 characters"],
+      validate: {
+        validator: (value) =>
+          typeof value === "string" && Buffer.byteLength(value, "utf8") <= 72,
+        message: "Password cannot exceed 72 bytes",
+      },
       select: false,
     },
   },

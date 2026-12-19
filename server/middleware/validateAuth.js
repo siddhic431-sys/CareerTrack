@@ -1,6 +1,7 @@
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MIN_PASSWORD_LENGTH = 8;
-const MAX_PASSWORD_LENGTH = 128;
+// bcrypt silently truncates passwords longer than 72 UTF-8 bytes
+const MAX_PASSWORD_BYTES = 72;
 
 const isPlainObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -57,10 +58,10 @@ const validateRegister = (req, _res, next) => {
       field: "password",
       message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,
     });
-  } else if (password.length > MAX_PASSWORD_LENGTH) {
+  } else if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
     details.push({
       field: "password",
-      message: `Password cannot exceed ${MAX_PASSWORD_LENGTH} characters`,
+      message: `Password cannot exceed ${MAX_PASSWORD_BYTES} bytes`,
     });
   } else {
     sanitized.password = password;
@@ -99,10 +100,10 @@ const validateLogin = (req, _res, next) => {
 
   if (typeof password !== "string" || password.length === 0) {
     details.push({ field: "password", message: "Password is required" });
-  } else if (password.length > MAX_PASSWORD_LENGTH) {
+  } else if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
     details.push({
       field: "password",
-      message: `Password cannot exceed ${MAX_PASSWORD_LENGTH} characters`,
+      message: `Password cannot exceed ${MAX_PASSWORD_BYTES} bytes`,
     });
   } else {
     sanitized.password = password;

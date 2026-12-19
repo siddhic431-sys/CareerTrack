@@ -7,6 +7,7 @@ const {
   updateApplication,
   deleteApplication,
 } = require("../controllers/applicationController");
+const { requireAuth } = require("../middleware/authMiddleware");
 const {
   validateObjectId,
   validateCreateApplication,
@@ -14,6 +15,9 @@ const {
 } = require("../middleware/validateApplication");
 
 const router = express.Router();
+
+// Protect all /api/applications routes behind JWT authentication
+router.use(requireAuth);
 
 // Register static route BEFORE "/:id" so "stats" is never treated as an ID param
 router.get("/stats", getApplicationStats);
