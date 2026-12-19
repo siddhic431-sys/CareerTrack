@@ -155,6 +155,7 @@ npm run dev
 - **HttpOnly Cookie Sessions:** No authentication tokens are returned in JSON response bodies or stored in `localStorage`/`sessionStorage`. Access tokens (`ct_access`, `Path=/api`, `15m`) and rotating refresh tokens (`ct_refresh`, `Path=/api/auth`, `7d`) use `HttpOnly`, `SameSite=Lax`, and `Secure` automatically when `NODE_ENV=production`.
 - **Page Refresh Persistence:** On load, the frontend verifies `GET /api/auth/me` (silently refreshing via single-flight `POST /api/auth/refresh` if the short-lived access cookie expired) so sessions survive browser refreshes cleanly.
 - **Rotation & Replay Protection:** Refresh tokens are stored in MongoDB (`refresh_sessions`) only as SHA-256 hashes. Every refresh atomically rotates the token; replaying a previously rotated token revokes the entire session family.
+- **Multi-Tab Refresh Note:** Within a single tab, concurrent `401` responses share one refresh request. Across multiple open tabs, simultaneous expiry/refresh requests carry the same cookie and the second tab can trigger replay revocation (signing both tabs out safely). Cross-tab coordination (e.g., Web Locks API / `BroadcastChannel`) can be added if needed.
 - **Logout Revocation:** `POST /api/auth/logout` revokes the entire session family server-side, clears all auth/CSRF cookies, and wipes private dashboard state.
 - **CSRF Protection:** All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require a valid double-submit `ct_csrf` cookie + matching `X-CSRF-Token` header (fetched from `GET /api/auth/csrf`) and matching allowed `Origin`.
 
@@ -202,6 +203,38 @@ Responses follow a consistent envelope:
 - Every `/api/applications` query and aggregation is scoped to `req.user.id`; cross-user ID lookups return `404` to avoid disclosing record existence.
 - API validation strips unknown properties (including client-supplied `owner` fields) to prevent mass assignment and enforces strict 24-character hex ObjectIds.
 - Job URLs only accept `http://` and `https://` protocols on both backend and frontend.
+
+## Production Deployment (Render Single Service)
+
+CareerTrack is configured to run as a **single Node.js web service** where Express serves both `/api/*` and the compiled React frontend (`client/dist`) from the same HTTPS origin.
+
+### Recommended Render Settings
+
+| Setting | Value |
+|---|---|
+| **Runtime** | Node.js `>= 20` (developed on `v24.18.0`) |
+| **Root Directory** | `.` *(repository root — leave blank on Render)* |
+| **Build Command** | `npm run build` |
+| **Start Command** | `npm start` |
+| **Health Check Path** | `/api/health` |
+
+### Required Environment Variables (Names Only)
+
+Set these in the Render dashboard (**never** commit real values):
+
+| Name | Recommended Production Setting |
+|---|---|
+| `NODE_ENV` | `production` |
+| `MONGO_URI` | Your MongoDB Atlas connection string targeting `/careertrack` |
+| `JWT_SECRET` | Strong random secret (≥ 32 chars) |
+| `CLIENT_URL` | Your exact HTTPS service URL (e.g., `https://<service>.onrender.com`) |
+| `ACCESS_TOKEN_EXPIRES_IN` | `15m` |
+| `REFRESH_TOKEN_DAYS` | `7` |
+| `TRUST_PROXY` | `1` *(single Render reverse proxy)* |
+
+- **Frontend `VITE_API_URL`:** Leave **unset** in single-service deployment so frontend calls use relative `/api` URLs on the same HTTPS origin.
+- **Cookies:** `NODE_ENV=production` automatically enables the `Secure` flag on `ct_access`, `ct_refresh`, and `ct_csrf` cookies.
+- **MongoDB Atlas Network Access:** Whitelist your Render outbound IP addresses (static outbound IPs if available). If using `0.0.0.0/0` temporarily for dynamic IPs, ensure strong unique database credentials with least-privilege permissions.
 
 ## Roadmap
 

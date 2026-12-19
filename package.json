@@ -1,0 +1,15 @@
+{
+  "name": "careertrack",
+  "private": true,
+  "version": "1.0.0",
+  "description": "CareerTrack full-stack Job Application Tracking System (single-service deployment)",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "npm --prefix server ci && npm --prefix client ci --include=dev && npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "test": "npm --prefix server test",
+    "lint:client": "npm --prefix client run lint"
+  }
+}

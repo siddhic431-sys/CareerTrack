@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const express = require("express");
@@ -16,18 +18,38 @@ const {
 const applicationRoutes = require("./routes/applicationRoutes");
 const authRoutes = require("./routes/authRoutes");
 
-const getAllowedOrigins = () =>
-  (process.env.CLIENT_URL || "http://localhost:5173")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+const CLIENT_DIST_DIR = path.resolve(__dirname, "..", "client", "dist");
+
+const getAllowedOrigins = () => {
+  const configured = process.env.CLIENT_URL;
+  if (configured && configured.trim()) {
+    return configured
+      .split(",")
+      .map((origin) => origin.trim().replace(/\/+$/, ""))
+      .filter(Boolean);
+  }
+
+  // On Render, RENDER_EXTERNAL_URL is injected automatically for the single-service origin
+  if (process.env.RENDER_EXTERNAL_URL && process.env.RENDER_EXTERNAL_URL.trim()) {
+    return [process.env.RENDER_EXTERNAL_URL.trim().replace(/\/+$/, "")];
+  }
+
+  // Allow localhost only outside production to avoid accidental production assumptions
+  if (process.env.NODE_ENV !== "production") {
+    return ["http://localhost:5173"];
+  }
+
+  return [];
+};
 
 /**
  * Builds the Express app instance (exported separately for automated testing).
  */
-const createApp = () => {
+const createApp = ({ serveClient = process.env.NODE_ENV === "production" } = {}) => {
   const app = express();
   app.disable("x-powered-by");
+
+  const isProduction = process.env.NODE_ENV === "production";
 
   // Only trust a single reverse proxy when explicitly opted in via TRUST_PROXY=1
   app.set("trust proxy", process.env.TRUST_PROXY === "1" ? 1 : false);
@@ -37,12 +59,26 @@ const createApp = () => {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: "same-site" },
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", "data:"],
+          fontSrc: ["'self'", "data:"],
+          connectSrc: ["'self'", ...allowedOrigins],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+        },
+      },
     })
   );
 
   const corsOptions = {
     origin: (origin, callback) => {
-      // Allow non-browser requests (e.g., curl, health checks) with no Origin header
+      // Allow same-origin / non-browser requests with no Origin header
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
@@ -60,15 +96,19 @@ const createApp = () => {
   app.use(cookieParser());
   app.use(preventNoSqlInjection);
 
-  // Public root route
-  app.get("/", (_req, res) => {
-    res.status(200).json({
-      message: "Welcome to CareerTrack API!",
-      status: "Server is running successfully",
-    });
-  });
+  const shouldServeClient = serveClient && fs.existsSync(path.join(CLIENT_DIST_DIR, "index.html"));
 
-  // Database & server health-check endpoint
+  // Preserve JSON welcome route when running API-only (e.g., local Vite dev mode)
+  if (!shouldServeClient) {
+    app.get("/", (_req, res) => {
+      res.status(200).json({
+        message: "Welcome to CareerTrack API!",
+        status: "Server is running successfully",
+      });
+    });
+  }
+
+  // Hosting health-check endpoint (omit internal DB name in production)
   app.get("/api/health", (_req, res) => {
     const database = getDbStatus();
     const isHealthy = database.readyState === 1;
@@ -77,10 +117,9 @@ const createApp = () => {
       status: isHealthy ? "ok" : "degraded",
       uptime: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
-      database: {
-        status: database.status,
-        name: database.name,
-      },
+      database: isProduction
+        ? { status: database.status }
+        : { status: database.status, name: database.name },
     });
   });
 
@@ -90,7 +129,35 @@ const createApp = () => {
   app.use("/api/auth", noStoreCache, csrfProtection, authRoutes);
   app.use("/api/applications", noStoreCache, csrfProtection, applicationRoutes);
 
-  // 404 & centralized error handling (must be registered after all routes)
+  // Serve compiled React frontend & Express 5-safe SPA fallback (never intercepts /api routes)
+  if (shouldServeClient) {
+    app.use(
+      express.static(CLIENT_DIST_DIR, {
+        index: false,
+        maxAge: "1y",
+        immutable: true,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith(".html")) {
+            res.setHeader("Cache-Control", "no-cache");
+          }
+        },
+      })
+    );
+
+    app.use((req, res, next) => {
+      const isRead = req.method === "GET" || req.method === "HEAD";
+      const isApiPath = req.path === "/api" || req.path.startsWith("/api/");
+      if (isRead && !isApiPath) {
+        res.setHeader("Cache-Control", "no-cache");
+        return res.sendFile(path.join(CLIENT_DIST_DIR, "index.html"), (err) => {
+          if (err) next(err);
+        });
+      }
+      return next();
+    });
+  }
+
+  // 404 & centralized error handling (must be registered after all routes and SPA fallback)
   app.use(notFoundHandler);
   app.use(errorHandler);
 
@@ -99,6 +166,7 @@ const createApp = () => {
 
 const app = createApp();
 const PORT = Number(process.env.PORT) || 5000;
+const HOST = process.env.HOST || "0.0.0.0";
 let server;
 let isShuttingDown = false;
 
@@ -131,6 +199,11 @@ const shutdown = async (signal, exitCode = 0) => {
 const startServer = async () => {
   try {
     getJwtConfig();
+    if (process.env.NODE_ENV === "production" && getAllowedOrigins().length === 0) {
+      console.warn(
+        "Warning: CLIENT_URL is not set in production. Set CLIENT_URL to your deployed HTTPS origin."
+      );
+    }
     await connectDB();
 
     process.on("SIGINT", () => shutdown("SIGINT", 0));
@@ -147,9 +220,9 @@ const startServer = async () => {
       shutdown("uncaughtException", 1);
     });
 
-    server = app.listen(PORT, () => {
+    server = app.listen(PORT, HOST, () => {
       console.log(
-        `Server running on port ${PORT} (env: ${process.env.NODE_ENV || "development"})`
+        `Server running on ${HOST}:${PORT} (env: ${process.env.NODE_ENV || "development"})`
       );
     });
     return server;
