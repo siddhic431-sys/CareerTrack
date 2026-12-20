@@ -302,3 +302,33 @@ CareerTrack was developed using **two distinct AI-assisted workflows** that are 
 | **Health Check Path** | `/api/health` |
 
 Set `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, `ACCESS_TOKEN_EXPIRES_IN=15m`, `REFRESH_TOKEN_DAYS=7`, and `TRUST_PROXY=1` in the Render dashboard. Leave `VITE_API_URL` unset.
+
+## Live Demo
+
+https://careertrack-4a3k.onrender.com
+
+- Hosting: Render Free Web Service
+- Database: MongoDB Atlas
+- Verified deployment: f47afc6
+- Applications table visually verified in Dark and Light modes.
+- Free hosting may take 50 seconds or more to wake up after inactivity.
+
+## CodeZero Evidence
+
+[View CodeZero Activity Documentation](docs/Code0-Evidence.md)
+
+
+## Live Demo
+
+https://careertrack-4a3k.onrender.com
+
+- Hosting: Render Free Web Service
+- Database: MongoDB Atlas
+- Verified deployment: f47afc6
+- Applications table visually verified in Dark and Light modes.
+- Free hosting may take 50 seconds or more to wake up after inactivity.
+
+## CodeZero Evidence
+
+[View CodeZero Activity Documentation](docs/Code0-Evidence.md)
+
