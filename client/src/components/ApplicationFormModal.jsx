@@ -399,6 +399,27 @@ export function ApplicationFormModal({ application, initialStatus = 'Saved', onC
 
             <div>
               <div className="mb-1 flex items-center justify-between">
+                <label htmlFor="field-jobDescription" className="block text-xs font-medium text-slate-700">
+                  Job Description (optional, used by Resume Analyzer)
+                </label>
+                <span className="text-[11px] text-slate-400 tabular-nums">
+                  {(values.jobDescription || '').length}/20000
+                </span>
+              </div>
+              <textarea
+                id="field-jobDescription"
+                rows={3}
+                maxLength={20000}
+                value={values.jobDescription || ''}
+                onChange={handleChange('jobDescription')}
+                disabled={submitting}
+                placeholder="Paste the original posting requirements separately from private notes…"
+                className={`${inputBaseClass(Boolean(errors.jobDescription))} resize-y`}
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between">
                 <label htmlFor="field-notes" className="block text-xs font-medium text-slate-700">
                   Notes
                 </label>

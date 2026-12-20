@@ -15,6 +15,7 @@ const {
   noStoreCache,
   preventNoSqlInjection,
 } = require("./middleware/securityMiddleware");
+const analysisRoutes = require("./routes/analysisRoutes");
 const applicationRoutes = require("./routes/applicationRoutes");
 const authRoutes = require("./routes/authRoutes");
 const interviewRoutes = require("./routes/interviewRoutes");
@@ -136,6 +137,7 @@ const createApp = ({ serveClient = process.env.NODE_ENV === "production" } = {})
   app.use("/api/reminders", noStoreCache, csrfProtection, reminderRoutes);
   app.use("/api/notifications", noStoreCache, csrfProtection, notificationRoutes);
   app.use("/api/resumes", noStoreCache, csrfProtection, resumeRoutes);
+  app.use("/api/analyses", noStoreCache, csrfProtection, analysisRoutes);
 
   // Serve compiled React frontend & Express 5-safe SPA fallback (never intercepts /api routes)
   if (shouldServeClient) {

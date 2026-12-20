@@ -121,6 +121,12 @@ const jobApplicationSchema = new mongoose.Schema(
       default: "",
       maxlength: [5000, "Notes cannot exceed 5000 characters"],
     },
+    jobDescription: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: [20000, "Job description cannot exceed 20000 characters"],
+    },
     nextFollowUpDate: {
       type: Date,
       default: null,

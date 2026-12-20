@@ -9,6 +9,8 @@ const {
 } = require("../models/Resume");
 const { ResumeFile } = require("../models/ResumeFile");
 const { ResumeQuota } = require("../models/ResumeQuota");
+const { ResumeAnalysis } = require("../models/ResumeAnalysis");
+const { AnalysisQuota } = require("../models/AnalysisQuota");
 const { JobApplication, APPLICATION_STATUSES } = require("../models/JobApplication");
 const { withTransaction } = require("../utils/transaction");
 const { validateUploadedResume } = require("../utils/resumeSecurity");
@@ -619,6 +621,19 @@ const deleteResume = async (req, res) => {
 
     await ResumeFile.deleteOne({ _id: resume.fileReference, owner: ownerId }, { session });
     await Resume.deleteOne({ _id: resume._id, owner: ownerId }, { session });
+
+    // Remove saved analyses tied to this deleted resume and adjust AnalysisQuota
+    const delAnalyses = await ResumeAnalysis.deleteMany(
+      { owner: ownerId, resume: resume._id },
+      { session }
+    );
+    if (delAnalyses.deletedCount > 0) {
+      const aQuota = await AnalysisQuota.findOne({ owner: ownerId }).session(session);
+      if (aQuota) {
+        aQuota.count = Math.max(0, (aQuota.count || 0) - delAnalyses.deletedCount);
+        await aQuota.save({ session });
+      }
+    }
 
     // Decrement quota cleanly without dropping below 0
     const quota = await ResumeQuota.findOne({ owner: ownerId }).session(session);

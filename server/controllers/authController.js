@@ -21,6 +21,8 @@ const { Notification } = require("../models/Notification");
 const { Resume } = require("../models/Resume");
 const { ResumeFile } = require("../models/ResumeFile");
 const { ResumeQuota } = require("../models/ResumeQuota");
+const { ResumeAnalysis } = require("../models/ResumeAnalysis");
+const { AnalysisQuota } = require("../models/AnalysisQuota");
 const { withTransaction } = require("../utils/transaction");
 const {
   CLOSED_APPLICATION_STATUSES,
@@ -612,6 +614,8 @@ const deleteAccount = async (req, res) => {
     await ResumeFile.deleteMany({ owner: userId }, { session });
     await Resume.deleteMany({ owner: userId }, { session });
     await ResumeQuota.deleteMany({ owner: userId }, { session });
+    await ResumeAnalysis.deleteMany({ owner: userId }, { session });
+    await AnalysisQuota.deleteMany({ owner: userId }, { session });
     await RefreshSession.deleteMany({ user: userId }, { session });
     await User.deleteOne({ _id: userId }, { session });
   });

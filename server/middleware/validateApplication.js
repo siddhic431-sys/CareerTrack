@@ -13,6 +13,7 @@ const ALLOWED_FIELDS = Object.freeze([
   "contactName",
   "contactEmail",
   "notes",
+  "jobDescription",
   "nextFollowUpDate",
   "resume",
 ]);
@@ -26,6 +27,7 @@ const STRING_MAX_LENGTHS = Object.freeze({
   contactName: 100,
   contactEmail: 254,
   notes: 5000,
+  jobDescription: 20000,
 });
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

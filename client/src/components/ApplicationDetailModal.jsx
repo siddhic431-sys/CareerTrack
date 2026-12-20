@@ -1,5 +1,6 @@
-import { Bell, CalendarDays, Plus } from 'lucide-react'
+import { Bell, CalendarDays, Plus, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   getInterviewOutcomeClass,
   getInterviewStatusStyle,
@@ -272,13 +273,23 @@ export function ApplicationDetailModal({
                     )}
                   </DetailItem>
                   <DetailItem label="Linked Resume">
-                    {application.resume && typeof application.resume === 'object' ? (
-                      <span className="font-medium text-indigo-700">
-                        {application.resume.title} ({application.resume.versionLabel || 'v1'})
-                      </span>
-                    ) : (
-                      'None linked'
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {application.resume && typeof application.resume === 'object' ? (
+                        <span className="font-medium text-indigo-700">
+                          {application.resume.title} ({application.resume.versionLabel || 'v1'})
+                        </span>
+                      ) : (
+                        <span>None linked</span>
+                      )}
+                      <Link
+                        to={`/analyzer?applicationId=${application._id}`}
+                        onClick={onClose}
+                        className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+                      >
+                        <Sparkles className="h-3 w-3" aria-hidden="true" />
+                        Analyze Resume
+                      </Link>
+                    </div>
                   </DetailItem>
                 </dl>
 

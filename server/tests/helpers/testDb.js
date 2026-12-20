@@ -42,6 +42,8 @@ const initAllModels = async () => {
   const { Resume } = require("../../models/Resume");
   const { ResumeFile } = require("../../models/ResumeFile");
   const { ResumeQuota } = require("../../models/ResumeQuota");
+  const { ResumeAnalysis } = require("../../models/ResumeAnalysis");
+  const { AnalysisQuota } = require("../../models/AnalysisQuota");
 
   await Promise.all([
     User.init(),
@@ -54,6 +56,8 @@ const initAllModels = async () => {
     Resume.init(),
     ResumeFile.init(),
     ResumeQuota.init(),
+    ResumeAnalysis.init(),
+    AnalysisQuota.init(),
   ]);
 };
 

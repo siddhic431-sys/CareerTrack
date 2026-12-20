@@ -9,6 +9,7 @@ const { Interview } = require("../models/Interview");
 const { Reminder } = require("../models/Reminder");
 const { Notification } = require("../models/Notification");
 const { Resume } = require("../models/Resume");
+const { ResumeAnalysis } = require("../models/ResumeAnalysis");
 const {
   DAY_MS,
   formatShortUtc,
@@ -1115,6 +1116,12 @@ const deleteApplication = async (req, res) => {
     );
     await Reminder.deleteMany(reminderMatch, { session });
     await Notification.deleteMany({ owner: req.user.id, $or: notifOr }, { session });
+    // Unlink saved analyses without deleting analyses or resumes
+    await ResumeAnalysis.updateMany(
+      { owner: req.user.id, application: removed._id },
+      { $set: { application: null } },
+      { session }
+    );
 
     return removed;
   });

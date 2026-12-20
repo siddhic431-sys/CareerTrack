@@ -7,6 +7,7 @@ import {
   KanbanSquare,
   LayoutDashboard,
   Settings,
+  Sparkles,
 } from 'lucide-react'
 
 export const CORE_NAV_ITEMS = [
@@ -16,6 +17,7 @@ export const CORE_NAV_ITEMS = [
   { to: '/interviews', label: 'Interviews', icon: CalendarDays },
   { to: '/reminders', label: 'Reminders', icon: Bell },
   { to: '/resumes', label: 'Resumes', icon: FileText },
+  { to: '/analyzer', label: 'Resume Analyzer', icon: Sparkles },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]

@@ -26,6 +26,9 @@ const RemindersPage = lazy(() =>
 const ResumesPage = lazy(() =>
   import('./pages/ResumesPage').then((m) => ({ default: m.ResumesPage })),
 )
+const AnalyzerPage = lazy(() =>
+  import('./pages/AnalyzerPage').then((m) => ({ default: m.AnalyzerPage })),
+)
 const AnalyticsPage = lazy(() =>
   import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
 )
@@ -86,6 +89,7 @@ function App() {
               <Route path="/interviews" element={<InterviewsPage />} />
               <Route path="/reminders" element={<RemindersPage />} />
               <Route path="/resumes" element={<ResumesPage />} />
+              <Route path="/analyzer" element={<AnalyzerPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>

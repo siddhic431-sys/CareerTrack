@@ -21,6 +21,7 @@ const ROUTE_TITLES = {
   '/interviews': 'Interviews',
   '/reminders': 'Reminders',
   '/resumes': 'Resumes',
+  '/analyzer': 'Resume Analyzer',
   '/analytics': 'Analytics',
   '/settings': 'Settings',
 }

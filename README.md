@@ -153,6 +153,7 @@ npm run dev
 | `/interviews` | Protected | Timezone-aware Interview Calendar (Month, Week, Agenda), scheduling & upcoming panel |
 | `/reminders` | Protected | Reminders & Follow-ups management, smart suggestions & notification center |
 | `/resumes` | Protected | Private PDF & DOCX Resume Library, previews, versions & application linking |
+| `/analyzer` | Protected | Local rule-based Resume & Job Match Analyzer, comparison & history |
 | `/analytics` | Protected | Advanced analytics, date filters, weekly goal, insights & follow-up overview |
 | `/settings` | Protected | Account security & live backend connection status |
 | `*` | Redirect | Unknown routes redirect cleanly to `/dashboard` or `/login` |
@@ -210,7 +211,13 @@ Protected endpoints authenticate via the **`ct_access` HttpOnly cookie** (sent a
 | `GET` | `/api/resumes/:id/download` | Authenticated binary download (`nosniff`, `no-store`; `?inline=true` for PDF preview) |
 | `POST` | `/api/resumes/:id/retry-extraction` | Explicit bounded extraction retry in isolated worker |
 | `GET` | `/api/resumes/:id/applications` | List owned applications linked to this resume |
-| `DELETE` | `/api/resumes/:id` | Transactionally unlinks apps (preserves them), deletes metadata/file & decrements quota |
+| `DELETE` | `/api/resumes/:id` | Transactionally unlinks apps (preserves them), removes associated analyses & decrements quotas |
+| `POST` | `/api/analyses` | Run local rule-based resume-to-job analysis (deduped, 30/user quota, 10/15m rate limit, CSRF) |
+| `POST` | `/api/analyses/compare` | Compare 2–3 owned `Ready` resumes against one shared job description |
+| `GET` | `/api/analyses` | Lightweight owner-scoped analysis history (`search`, `resumeId`, `applicationId`, `minScore`, `maxScore`, pagination) |
+| `GET` | `/api/analyses/summary` | Total saved analyses, quota & latest analysis |
+| `GET` | `/api/analyses/:id` | Full saved analysis detail (incl. `jobDescription`, `no-store`) |
+| `DELETE` | `/api/analyses/:id` | Transactionally delete analysis & decrement `AnalysisQuota` |
 | `GET` | `/api/applications/stats` | Aggregated counts, 30d activity, upcoming follow-ups & `positiveOutcomeRate` |
 | `GET` | `/api/applications/analytics` | Owner-scoped analytics (`range=7d\|30d\|90d\|all\|custom`, `startDate`, `endDate`) |
 | `GET` | `/api/applications` | List the authenticated user's applications (`search`, `status`, `workMode`, `sortBy`, `order`, `page`, `limit`) |
@@ -294,9 +301,23 @@ Responses follow a consistent envelope:
 - **Application-Level Quotas:** Maximum **2 MB per file**, **5 resumes per user**, and **10 MB aggregate storage per user** (enforced atomically inside MongoDB transactions so concurrent uploads cannot bypass limits). Note: these are application-level quotas, not guarantees about available MongoDB Atlas cluster storage.
 - **Upload Security:** Accepts **`.pdf` and `.docx` only** (`multer` bounded memory storage, `15 uploads / 15m` rate limit, CSRF checked before parsing). Ignores browser-provided MIME types and validates actual magic bytes (`%PDF-` / `PK\x03\x04`) plus streaming `yauzl` OOXML structure checks (`[Content_Types].xml`, `word/document.xml`, max 200 entries, max 10 MB decompressed, max 100:1 ratio, rejects `vbaProject`/`activeX` macros & executables). Duplicate files are blocked per owner via SHA-256 hash without leaking cross-account existence.
 - **Note on Malware:** Valid signature and OOXML checks do **not** guarantee a file is malware-free.
-- **Isolated Text Extraction:** Runs in a forked child process (`server/utils/resumeExtractorWorker.js`) with **`--max-old-space-size=192`**, **concurrency cap = 2**, **max 30 PDF pages**, **max 100,000 chars**, and a **10-second hard timeout (`SIGKILL`)**. Valid files remain downloadable even if extraction fails or finds no text (e.g., scanned PDFs; OCR is not included).
-- **Preview, Versioning & Linking:** Uploading a new version creates a separate record to preserve historical application associations. PDF preview uses authenticated blob object URLs (revoked on close, strict `nosniff` + `no-store`); DOCX preview displays escaped plain text only. Deleting a resume atomically unlinks applications without deleting them; deleting an application preserves its resume; deleting an account atomically removes all resumes, binary files, and quota records.
+- **Isolated Text Extraction:** Runs in a forked child process (`server/utils/resumeExtractorWorker.js`) with **concurrency cap = 1** (Render 512 MB RAM safe), **max queue size = 5**, **`--max-old-space-size=128`**, **max 30 PDF pages**, **max 100,000 chars**, and a **10-second hard timeout (`SIGKILL`)**. Valid files remain downloadable even if extraction fails or finds no text (e.g., scanned PDFs; OCR is not included). Binary downloads are always served as strict attachments (`Content-Disposition: attachment`, never inline PDF embeds).
+- **Preview, Versioning & Linking:** Uploading a new version creates a separate record to preserve historical application associations. Both PDF and DOCX previews display safely escaped plain text only (use **Download** for original formatted files). Deleting a resume atomically unlinks applications without deleting them and cleans up associated analyses; deleting an application preserves its resume and unlinks analyses; deleting an account atomically removes all resumes, binary files, quota records, and analyses.
 - **Session Revocation:** Access JWTs carry both `ver` (`authVersion`) and `sid` (session `familyId`). Revoking an individual session immediately blocks **both** its refresh cookie and its access JWT; password changes and `revoke-all` bump `authVersion` globally.
+
+## Resume & Job Match Analyzer (Local Rule-Based Engine)
+
+- **Zero External AI / API Keys:** Runs 100% locally via `server/utils/resumeAnalyzerEngine.js` (`rule-based-1.0.0`, `weighted-v1`) using a versioned static skill dictionary (`server/utils/skillDictionary.js`). **Resume text and job descriptions never leave CareerTrack.**
+- **Important Disclaimer:** Built-in analysis is deterministic **rule-based matching — NOT generative AI**. Scores are estimated alignment indicators only, **not** official ATS scores, hiring probabilities, or interview guarantees. Skills marked "Not found" simply were not detected in extracted text.
+- **Base Scoring Weights (100% total; redistributed across assessable components):**
+  - Required skill coverage: **40%**
+  - Preferred skill coverage: **15%**
+  - Relevant unique keyword coverage (top 30 terms; frequency ignored to resist keyword stuffing): **20%**
+  - Explicit experience alignment (conservative — never guessed from ambiguous dates): **15%**
+  - Education & certification evidence: **10%**
+- **Boundary-Aware Matching:** Static ReDoS-safe patterns distinguish `Java` vs. `JavaScript`, `SQL` vs. `NoSQL`, `Go`/`Golang` vs. English `"go"`, `C` vs. arbitrary letters, and `React` vs. `"reactive"`.
+- **Quotas & Privacy:** Max **30 saved analyses per user** (atomic `AnalysisQuota`, no silent deletion) and **10 requests / 15 min per user**. Identical `(owner, resumeFileHash, inputHash, engineVersion, scoringVersion)` deduplicates automatically. Advisory resume quality checks evaluate plain-text cues separately from the match score without exposing email/phone values.
+- **Pluggable Future LLM Interface:** Controllers invoke `defaultAnalysisProvider.analyze(input)` so an optional external AI provider can be added later with explicit user opt-in without rewriting controllers or UI.
 
 ## Analytics Metrics, Definitions & Limitations
 

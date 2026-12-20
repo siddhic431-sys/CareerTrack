@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, FileText, ListChecks, Plus } from 'lucide-react'
+import { ArrowRight, CalendarDays, FileText, ListChecks, Plus, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 export function QuickActions({ onAddClick }) {
@@ -67,6 +67,20 @@ export function QuickActions({ onAddClick }) {
             <p className="text-xs text-slate-500">Manage PDF &amp; DOCX versions</p>
           </div>
           <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+        </Link>
+
+        <Link
+          to="/analyzer"
+          className="flex w-full items-center gap-3 rounded-xl border border-violet-200/80 bg-violet-50/50 p-3 text-left transition-colors hover:bg-violet-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-600 text-white shadow-xs">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-900">Analyze Resume</p>
+            <p className="text-xs text-slate-500">Compare resume alignment locally</p>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-violet-500" aria-hidden="true" />
         </Link>
       </div>
     </section>

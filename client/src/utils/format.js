@@ -14,6 +14,7 @@ export const EMPTY_APPLICATION_FORM = {
   contactName: '',
   contactEmail: '',
   notes: '',
+  jobDescription: '',
   nextFollowUpDate: '',
   resume: '',
 }
@@ -87,6 +88,7 @@ export const applicationToFormState = (app) => ({
   contactName: app?.contactName || '',
   contactEmail: app?.contactEmail || '',
   notes: app?.notes || '',
+  jobDescription: app?.jobDescription || '',
   nextFollowUpDate: toDateInputValue(app?.nextFollowUpDate),
   resume: app?.resume?._id || app?.resume || '',
 })
@@ -176,6 +178,7 @@ export const buildApplicationPayload = (values) => ({
   contactName: values.contactName.trim(),
   contactEmail: values.contactEmail.trim(),
   notes: values.notes.trim(),
+  jobDescription: (values.jobDescription || '').trim(),
   nextFollowUpDate: values.nextFollowUpDate || '',
   resume: values.resume || null,
 })
