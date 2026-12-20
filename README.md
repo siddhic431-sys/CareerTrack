@@ -71,7 +71,8 @@ CareerTrack/
 ├── package.json                       # Root single-service build/start scripts
 ├── README.md
 ├── docs/
-│   └── Code0-Evidence.pdf             # CodeZero assessment evidence PDF (link)
+│   ├── Code0-Evidence.md              # CodeZero activity report (primary readable evidence)
+│   └── Code0-Evidence.pdf             # Supplementary PDF export
 ├── client/
 │   ├── .env.example
 │   ├── .gitignore
@@ -279,7 +280,7 @@ CareerTrack was developed using **two distinct AI-assisted workflows** that are 
 
 - **Antigravity-Assisted Development (Build & Implementation):** Used step by step across Phases 1–3 to scaffold and implement the backend architecture, Mongoose models, auth/CSRF middleware, Kanban/Interviews/Reminders/Resumes/Analyzer/Reports modules, Tailwind v4 design system, dark/light/system theme support, isolated `MongoMemoryReplSet` test suites, and documentation — with iterative lint, build, and automated test execution at each milestone.
 - **CodeZero Activities (4 Targeted Reviews & Fixes):**
-  *(Supporting evidence: [docs/Code0-Evidence.pdf](docs/Code0-Evidence.pdf))*
+  *(Primary report: [docs/Code0-Evidence.md](docs/Code0-Evidence.md) · Supplementary evidence: [docs/Code0-Evidence.pdf](docs/Code0-Evidence.pdf))*
 
   1. **Architecture exploration:** Mapped repository structure, frontend/backend data flow, and modular boundaries across routes, controllers, models, and services, highlighting targeted architectural improvements. *Outcome:* Confirmed clean separation of concerns and informed documentation of the system architecture and data flow.
   2. **Security review:** Audited authentication cookie settings, JWT/refresh-session lifecycle, CSRF double-submit verification, and strict per-user `owner` data isolation across API endpoints. *Outcome:* Verified core security boundaries matched the documented design without weakening protections.
