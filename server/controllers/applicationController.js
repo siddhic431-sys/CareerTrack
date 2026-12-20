@@ -5,6 +5,7 @@ const {
   APPLICATION_STATUSES,
 } = require("../models/JobApplication");
 const { StatusHistory } = require("../models/StatusHistory");
+const { Interview } = require("../models/Interview");
 const {
   DAY_MS,
   formatShortUtc,
@@ -984,7 +985,7 @@ const updateApplication = async (req, res) => {
 
 /**
  * DELETE /api/applications/:id
- * Deletes an owned application and all associated status history atomically in a transaction.
+ * Deletes an owned application, its status history, and its interviews atomically in a transaction.
  */
 const deleteApplication = async (req, res) => {
   const deleted = await withTransaction(async (session) => {
@@ -996,6 +997,10 @@ const deleteApplication = async (req, res) => {
     if (!removed) return null;
 
     await StatusHistory.deleteMany(
+      { application: removed._id, owner: req.user.id },
+      { session }
+    );
+    await Interview.deleteMany(
       { application: removed._id, owner: req.user.id },
       { session }
     );

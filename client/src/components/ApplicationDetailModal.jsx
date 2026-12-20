@@ -1,6 +1,17 @@
-import { useEffect, useState } from 'react'
+import { CalendarDays, Plus } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  getInterviewOutcomeClass,
+  getInterviewStatusStyle,
+} from '../constants/interviews'
 import { applicationsApi } from '../services/applications'
+import { interviewsApi } from '../services/interviews'
 import { formatDate, formatDateTime, isSafeHttpUrl } from '../utils/format'
+import {
+  formatInterviewDate,
+  formatInterviewTime,
+  getBrowserTimeZone,
+} from '../utils/timezone'
 import {
   AlertCircleIcon,
   CalendarIcon,
@@ -28,11 +39,15 @@ export function ApplicationDetailModal({
   application,
   loading,
   error,
+  interviewRefreshTick = 0,
+  onScheduleInterview,
   onRetry,
   onClose,
   onEdit,
   onDelete,
 }) {
+  const displayTimeZone = useMemo(() => getBrowserTimeZone(), [])
+
   useEffect(() => {
     if (!isOpen) return
     const handleKeyDown = (event) => {
@@ -65,9 +80,37 @@ export function ApplicationDetailModal({
     return () => controller.abort()
   }, [historyKey, application?._id])
 
+  const interviewsKey =
+    isOpen && application?._id ? `${application._id}|${interviewRefreshTick}` : null
+  const [interviewsState, setInterviewsState] = useState({ key: null, data: [], error: '' })
+
+  useEffect(() => {
+    if (!interviewsKey || !application?._id) return undefined
+    const controller = new AbortController()
+    const currentKey = interviewsKey
+
+    interviewsApi
+      .list({ application: application._id, limit: 50 }, { signal: controller.signal })
+      .then((res) => setInterviewsState({ key: currentKey, data: res.data || [], error: '' }))
+      .catch((err) => {
+        if (err?.name === 'AbortError' || err?.status === 401) return
+        setInterviewsState({
+          key: currentKey,
+          data: [],
+          error: err?.message || 'Unable to load interviews for this application.',
+        })
+      })
+
+    return () => controller.abort()
+  }, [interviewsKey, application?._id])
+
   const historyLoading = Boolean(historyKey) && historyState.key !== historyKey
   const historyData = historyState.key === historyKey ? historyState.data : null
   const historyError = historyLoading ? '' : historyState.error
+
+  const appInterviewsLoading = Boolean(interviewsKey) && interviewsState.key !== interviewsKey
+  const appInterviews = interviewsState.key === interviewsKey ? interviewsState.data : []
+  const appInterviewsError = appInterviewsLoading ? '' : interviewsState.error
 
   if (!isOpen) return null
 
@@ -207,6 +250,72 @@ export function ApplicationDetailModal({
                     )}
                   </div>
                 </div>
+
+                <section aria-label="Application interviews">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <CalendarDays className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                      <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                        Interviews ({appInterviewsLoading ? '…' : appInterviews.length})
+                      </h3>
+                    </div>
+                    {onScheduleInterview && (
+                      <button
+                        type="button"
+                        onClick={() => onScheduleInterview(application._id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Schedule Interview
+                      </button>
+                    )}
+                  </div>
+
+                  {appInterviewsLoading ? (
+                    <div className="mt-2 h-16 animate-pulse rounded-xl bg-slate-100" />
+                  ) : appInterviewsError ? (
+                    <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                      {appInterviewsError}
+                    </p>
+                  ) : appInterviews.length === 0 ? (
+                    <p className="mt-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-500">
+                      No interviews scheduled for this application yet. Scheduling an interview does
+                      not automatically change the application status.
+                    </p>
+                  ) : (
+                    <ul className="mt-2 space-y-2">
+                      {appInterviews.map((iv) => (
+                        <li
+                          key={iv._id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white p-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-slate-900">
+                              Round {iv.roundNumber}: {iv.title}
+                            </p>
+                            <p className="mt-0.5 text-slate-500 tabular-nums">
+                              {iv.interviewType} ·{' '}
+                              {formatInterviewDate(iv.startAt, displayTimeZone)} at{' '}
+                              {formatInterviewTime(iv.startAt, displayTimeZone)} ({displayTimeZone})
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${getInterviewStatusStyle(iv.status).badge}`}
+                            >
+                              {iv.status}
+                            </span>
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${getInterviewOutcomeClass(iv.outcome)}`}
+                            >
+                              {iv.outcome}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
 
                 <StatusTimeline
                   history={historyData}

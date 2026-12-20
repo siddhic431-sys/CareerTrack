@@ -13,6 +13,7 @@ export function Toast({ toast, onDismiss }) {
   if (!toast) return null
 
   const isError = toast.type === 'error'
+  const isWarning = toast.type === 'warning'
 
   return (
     <div
@@ -24,11 +25,15 @@ export function Toast({ toast, onDismiss }) {
         className={`flex items-start gap-3 rounded-xl border p-3.5 shadow-lg ${
           isError
             ? 'border-rose-200 bg-rose-50 text-rose-900'
-            : 'border-emerald-200 bg-white text-slate-900'
+            : isWarning
+              ? 'border-amber-200 bg-amber-50 text-amber-950'
+              : 'border-emerald-200 bg-white text-slate-900'
         }`}
       >
         {isError ? (
           <AlertCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+        ) : isWarning ? (
+          <AlertCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
         ) : (
           <CheckCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
         )}

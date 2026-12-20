@@ -13,12 +13,12 @@ export const CORE_NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/applications', label: 'Applications', icon: Briefcase },
   { to: '/kanban', label: 'Kanban Board', icon: KanbanSquare },
+  { to: '/interviews', label: 'Interviews', icon: CalendarDays },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
 export const UPCOMING_NAV_ITEMS = [
-  { id: 'interviews', label: 'Interviews', icon: CalendarDays },
   { id: 'resumes', label: 'Resumes', icon: FileText },
   { id: 'reminders', label: 'Reminders', icon: Bell },
 ]

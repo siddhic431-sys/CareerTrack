@@ -17,6 +17,7 @@ const {
 } = require("./middleware/securityMiddleware");
 const applicationRoutes = require("./routes/applicationRoutes");
 const authRoutes = require("./routes/authRoutes");
+const interviewRoutes = require("./routes/interviewRoutes");
 
 const CLIENT_DIST_DIR = path.resolve(__dirname, "..", "client", "dist");
 
@@ -128,6 +129,7 @@ const createApp = ({ serveClient = process.env.NODE_ENV === "production" } = {})
   app.use("/api", apiRateLimiter);
   app.use("/api/auth", noStoreCache, csrfProtection, authRoutes);
   app.use("/api/applications", noStoreCache, csrfProtection, applicationRoutes);
+  app.use("/api/interviews", noStoreCache, csrfProtection, interviewRoutes);
 
   // Serve compiled React frontend & Express 5-safe SPA fallback (never intercepts /api routes)
   if (shouldServeClient) {

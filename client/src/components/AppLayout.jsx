@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { applicationsApi } from '../services/applications'
+import { interviewsApi } from '../services/interviews'
 import { ApplicationDetailModal } from './ApplicationDetailModal'
 import { ApplicationFormModal } from './ApplicationFormModal'
 import { DeleteConfirmModal } from './DeleteConfirmModal'
 import { Header } from './Header'
+import { InterviewFormModal } from './interviews/InterviewFormModal'
 import { MobileNavigation } from './MobileNavigation'
 import { Sidebar } from './Sidebar'
 import { Toast } from './Toast'
@@ -14,6 +16,7 @@ const ROUTE_TITLES = {
   '/dashboard': 'Dashboard',
   '/applications': 'Applications',
   '/kanban': 'Kanban Board',
+  '/interviews': 'Interviews',
   '/analytics': 'Analytics',
   '/settings': 'Settings',
 }
@@ -26,6 +29,10 @@ export function AppLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0)
+  const [interviewRefreshTick, setInterviewRefreshTick] = useState(0)
+
+  // Shared Schedule Interview modal (triggered from ApplicationDetailModal)
+  const [scheduleAppId, setScheduleAppId] = useState(null)
 
   // Shared Add / Edit modal
   const [formOpen, setFormOpen] = useState(false)
@@ -54,6 +61,35 @@ export function AppLayout() {
   const triggerRefresh = useCallback(() => {
     setRefreshTick((tick) => tick + 1)
   }, [])
+
+  const triggerInterviewRefresh = useCallback(() => {
+    setInterviewRefreshTick((tick) => tick + 1)
+  }, [])
+
+  const openScheduleInterviewModal = useCallback((applicationId) => {
+    if (!applicationId) return
+    setScheduleAppId(applicationId)
+  }, [])
+
+  const closeScheduleInterviewModal = useCallback(() => {
+    setScheduleAppId(null)
+  }, [])
+
+  const handleScheduleInterviewSubmit = useCallback(
+    async (payload) => {
+      const res = await interviewsApi.create(payload)
+      const overlap = res?.warnings?.find((w) => w.code === 'OVERLAP')
+      showToast(
+        overlap
+          ? `Interview scheduled. Note: ${overlap.message}`
+          : 'Interview scheduled successfully.',
+        overlap ? 'warning' : 'success',
+      )
+      setScheduleAppId(null)
+      triggerInterviewRefresh()
+    },
+    [showToast, triggerInterviewRefresh],
+  )
 
   const handleLogout = useCallback(async () => {
     await logout()
@@ -159,22 +195,26 @@ export function AppLayout() {
       setDeleteTarget(null)
       showToast('Application deleted successfully.')
       triggerRefresh()
+      triggerInterviewRefresh()
     } catch (error) {
       setDeleteError(error?.message || 'Unable to delete application. Please try again.')
     } finally {
       setDeleting(false)
     }
-  }, [deleteTarget, deleting, detailTargetId, showToast, triggerRefresh])
+  }, [deleteTarget, deleting, detailTargetId, showToast, triggerRefresh, triggerInterviewRefresh])
 
   const pageTitle = ROUTE_TITLES[location.pathname] || 'Dashboard'
 
   const outletContext = {
     refreshTick,
     triggerRefresh,
+    interviewRefreshTick,
+    triggerInterviewRefresh,
     openAddModal,
     openEditModal,
     openDetailModal,
     openDeleteModal,
+    openScheduleInterviewModal,
     showToast,
   }
 
@@ -235,11 +275,21 @@ export function AppLayout() {
         application={detailApp}
         loading={detailLoading}
         error={detailError}
+        interviewRefreshTick={interviewRefreshTick}
+        onScheduleInterview={openScheduleInterviewModal}
         onRetry={() => setDetailTick((t) => t + 1)}
         onClose={closeDetailModal}
         onEdit={openEditModal}
         onDelete={openDeleteModal}
       />
+
+      {scheduleAppId && (
+        <InterviewFormModal
+          defaultApplicationId={scheduleAppId}
+          onClose={closeScheduleInterviewModal}
+          onSubmit={handleScheduleInterviewSubmit}
+        />
+      )}
 
       <DeleteConfirmModal
         application={deleteTarget}

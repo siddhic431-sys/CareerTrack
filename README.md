@@ -150,6 +150,7 @@ npm run dev
 | `/dashboard` | Protected | Personalized dashboard overview, KPIs, 7d/30d chart, recent apps & follow-ups |
 | `/applications` | Protected | Dedicated search, filter, sort, pagination & full CRUD management |
 | `/kanban` | Protected | Drag-and-drop Kanban board with keyboard/menu movement & per-column loading |
+| `/interviews` | Protected | Timezone-aware Interview Calendar (Month, Week, Agenda), scheduling & upcoming panel |
 | `/analytics` | Protected | Advanced analytics, date filters, weekly goal, insights & follow-up overview |
 | `/settings` | Protected | Account security & live backend connection status |
 | `*` | Redirect | Unknown routes redirect cleanly to `/dashboard` or `/login` |
@@ -196,7 +197,12 @@ Protected endpoints authenticate via the **`ct_access` HttpOnly cookie** (sent a
 | `GET` | `/api/applications/:id` | Fetch a single owned application (`404` if missing or owned by another user) |
 | `POST` | `/api/applications` | Create a new application (server assigns `owner` from authenticated session) |
 | `PATCH` | `/api/applications/:id` | Update allowlisted fields on an owned application (`owner` cannot be changed) |
-| `DELETE` | `/api/applications/:id` | Delete an owned application (`404` if missing or owned by another user) |
+| `DELETE` | `/api/applications/:id` | Delete an owned application (transactionally removes associated `status_history` & `interviews`) |
+| `GET` | `/api/interviews` | List owned interviews (`start`, `end`, `application`, `status`, `upcoming=true`, `limit` max `200`) |
+| `POST` | `/api/interviews` | Schedule an interview for an owned application (CSRF required; non-blocking overlap warnings) |
+| `GET` | `/api/interviews/:id` | Fetch a single owned interview (`404` if missing or owned by another user) |
+| `PATCH` | `/api/interviews/:id` | Edit/reschedule/cancel/complete/record outcome with optimistic concurrency (`expectedVersion`) |
+| `DELETE` | `/api/interviews/:id` | Delete an owned interview (preserves the associated job application) |
 
 Responses follow a consistent envelope:
 - Success: `{ success: true, message?, data, pagination? }`
@@ -218,7 +224,16 @@ Responses follow a consistent envelope:
 - **Drag-and-drop + Accessible Alternatives:** Built with `@dnd-kit/core` supporting pointer, touch, and keyboard navigation (`DragOverlay`, screen-reader announcements, cancelled-drag restore). Every card also provides a **Move** dropdown menu so users can change status without dragging.
 - **Status History Collection (`status_history`):** Stored in a dedicated owner-scoped MongoDB collection (avoiding unbounded embedded arrays). Events capture `application`, `owner`, `fromStatus`, `toStatus`, `source` (`created`, `edit`, `kanban`, `status_api`, `baseline`), `isBaseline`, and server-generated `transitionedAt`. Deleting an application automatically removes its history records.
 - **Optimistic Concurrency:** `JobApplication.statusVersion` increments atomically on every real status change. Stale concurrent updates return `409 Conflict` with the latest server status/version, rolling back the board UI and refreshing cleanly. Dropping a card into its current column is a no-op (zero duplicate history events).
+- **Atomic Transactions & Cascade Delete:** Application creation, status updates (with `StatusHistory` writes), and application deletion run inside MongoDB transactions (`server/utils/transaction.js`) so `JobApplication`, `StatusHistory`, and `Interview` records remain consistent. `PATCH /api/applications/:id/status` requires at least one concurrency guard (`expectedStatus` or `expectedVersion`).
 - **Legacy Compatibility:** Existing applications created before transition tracking record an honest `baseline` snapshot on their first status change (using the actual initialization timestamp — never fabricated earlier dates). Historical conversion-funnel analytics can safely build on genuine transition records collected going forward.
+
+## Interview Calendar & Timezone Handling
+
+- **Dedicated `Interview` Model (`interviews` collection):** Linked to both `owner` (`User`) and `application` (`JobApplication`) so multiple rounds can be scheduled per application without altering the application's overall status. Supports interview types (`Recruiter Screening`, `Technical`, `Coding Assessment`, `HR`, `Managerial`, `Behavioral`, `System Design`, `Final Round`, `Other`), separate scheduling `status` (`Scheduled`, `Completed`, `Cancelled`) and `outcome` (`Pending`, `Passed`, `Failed`, `No Response`), meeting modes (`Online`, `In Person`, `Phone`), interviewer name, preparation notes, and optimistic concurrency `version`.
+- **Views & Integration:** Provides **Month**, **Week** (06:00–22:00 with side-by-side overlap layout), and **Agenda** (mobile-friendly chronological list) views, plus an **Upcoming Interviews** panel on both `/interviews` and `/dashboard`, and an **Interviews** section inside each application's detail modal.
+- **Timezone & DST Safety:** All timestamps are persisted in **UTC** alongside the selected **IANA timezone** (`Asia/Kolkata`, `America/New_York`, etc.). Conversion uses native `Intl.DateTimeFormat` (`server/utils/timezone.js`, zero external calendar libraries) to reject nonexistent spring-forward DST times and handle ambiguous fall-back DST times safely. The display timezone defaults to the browser's detected timezone and stays consistent across calendar, agenda, detail modal, and dashboard cards.
+- **Security & Non-Destructive Behavior:** Meeting links allow only safe `http://` and `https://` schemes and are never fetched by the server. Overlapping scheduled interviews emit non-blocking `OVERLAP` warnings. Cancelling preserves the record; deleting an interview preserves its application; deleting an application transactionally deletes its associated `status_history` and `interviews`.
+- **Known Limitations:** Calendar sync (Google/Outlook), email/SMS reminders, and recurring interviews are not yet implemented. Live end-to-end Atlas verification requires your current public IP to be allowed in MongoDB Atlas → Network Access.
 
 ## Analytics Metrics, Definitions & Limitations
 

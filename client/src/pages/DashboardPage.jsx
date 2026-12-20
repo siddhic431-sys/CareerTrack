@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { ApplicationActivityChart } from '../components/ApplicationActivityChart'
+import { DashboardUpcomingInterviews } from '../components/DashboardUpcomingInterviews'
 import { EmptyState } from '../components/EmptyState'
 import { StatCardSkeleton } from '../components/LoadingSkeleton'
 import { QuickActions } from '../components/QuickActions'
@@ -22,12 +23,20 @@ import { StatusDistributionChart } from '../components/StatusDistributionChart'
 import { UpcomingFollowUps } from '../components/UpcomingFollowUps'
 import { useAuth } from '../hooks/useAuth'
 import { applicationsApi } from '../services/applications'
+import { interviewsApi } from '../services/interviews'
 
 export function DashboardPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
-  const { refreshTick, triggerRefresh, openAddModal, openEditModal, openDetailModal } =
-    useOutletContext()
+  const {
+    refreshTick,
+    triggerRefresh,
+    interviewRefreshTick = 0,
+    triggerInterviewRefresh,
+    openAddModal,
+    openEditModal,
+    openDetailModal,
+  } = useOutletContext()
 
   const firstName = user?.name?.trim()?.split(/\s+/)[0] || 'there'
   const [todayLabel] = useState(() =>
@@ -40,8 +49,10 @@ export function DashboardPage() {
   )
 
   const statsKey = String(refreshTick)
+  const interviewKey = `${refreshTick}|${interviewRefreshTick}`
   const [statsState, setStatsState] = useState({ key: null, data: null, error: '' })
   const [recentState, setRecentState] = useState({ key: null, data: [], error: '' })
+  const [upcomingState, setUpcomingState] = useState({ key: null, data: [], total: 0, error: '' })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -84,6 +95,33 @@ export function DashboardPage() {
     return () => controller.abort()
   }, [statsKey])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    const currentKey = interviewKey
+
+    interviewsApi
+      .list({ upcoming: 'true', limit: 5 }, { signal: controller.signal })
+      .then((res) =>
+        setUpcomingState({
+          key: currentKey,
+          data: res.data || [],
+          total: res.meta?.total ?? (res.data?.length || 0),
+          error: '',
+        }),
+      )
+      .catch((error) => {
+        if (error?.name === 'AbortError' || error?.status === 401) return
+        setUpcomingState({
+          key: currentKey,
+          data: [],
+          total: 0,
+          error: error?.message || 'Unable to load upcoming interviews.',
+        })
+      })
+
+    return () => controller.abort()
+  }, [interviewKey])
+
   const statsLoading = statsState.key !== statsKey
   const stats = statsState.data
   const statsError = statsLoading ? '' : statsState.error
@@ -91,6 +129,11 @@ export function DashboardPage() {
   const recentLoading = recentState.key !== statsKey
   const recentApps = recentState.data
   const recentError = recentLoading ? '' : recentState.error
+
+  const upcomingLoading = upcomingState.key !== interviewKey
+  const upcomingInterviews = upcomingState.data
+  const upcomingInterviewsTotal = upcomingState.total
+  const upcomingInterviewsError = upcomingLoading ? '' : upcomingState.error
 
   const goToStatus = (status) => {
     navigate(status ? `/applications?status=${encodeURIComponent(status)}` : '/applications')
@@ -273,6 +316,13 @@ export function DashboardPage() {
         </div>
 
         <div className="space-y-5">
+          <DashboardUpcomingInterviews
+            interviews={upcomingInterviews}
+            total={upcomingInterviewsTotal}
+            loading={upcomingLoading}
+            error={upcomingInterviewsError}
+            onRetry={triggerInterviewRefresh}
+          />
           <UpcomingFollowUps
             items={stats?.upcomingFollowUpsList || []}
             loading={statsLoading}

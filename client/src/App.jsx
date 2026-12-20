@@ -17,6 +17,9 @@ const ApplicationsPage = lazy(() =>
 const KanbanPage = lazy(() =>
   import('./pages/KanbanPage').then((m) => ({ default: m.KanbanPage })),
 )
+const InterviewsPage = lazy(() =>
+  import('./pages/InterviewsPage').then((m) => ({ default: m.InterviewsPage })),
+)
 const AnalyticsPage = lazy(() =>
   import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
 )
@@ -74,6 +77,7 @@ function App() {
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/applications" element={<ApplicationsPage />} />
               <Route path="/kanban" element={<KanbanPage />} />
+              <Route path="/interviews" element={<InterviewsPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
