@@ -1,404 +1,303 @@
 # CareerTrack
 
-CareerTrack is a full-stack **Job Application Tracking System** built with React, Vite, Tailwind CSS, Node.js, Express, and MongoDB Atlas. It helps job seekers organize applications, track interview stages, manage follow-up dates, and monitor search progress from a clean, responsive dashboard.
+CareerTrack is a full-stack **Job Application Tracking System** built for the **Frigga Cloud Labs Software Developer Intern assessment**. It helps job seekers manage their entire hiring pipeline — from logging applications and tracking Kanban stage history to scheduling timezone-aware interviews, organizing reminders, storing resumes privately, running local rule-based resume alignment analysis, and exporting formula-safe CSV/JSON reports.
 
-## Features
+---
 
-- **Dashboard Overview:** Live KPI cards (`Total`, `Saved`, `Applied`, `Interviews`, `Offers`, `Rejected`), plus counts for `Assessments`, `Withdrawn`, and `Upcoming follow-ups`, powered by MongoDB aggregation.
-- **Full CRUD Management:** Create, view complete details, edit, and delete job applications with accessible modals and confirmation dialogs.
-- **Search, Filter, Sort & Pagination:** Debounced search by company, role, or location; filter by status and work mode; sort by supported fields (`asc`/`desc`); server-side pagination.
-- **Responsive UI:** Fixed desktop sidebar, slide-over mobile navigation drawer, scrollable data table on tablet/desktop, and clean card layout on mobile.
-- **Validation & Security:** Client-side and server-side validation, strict field allowlisting against mass assignment, safe `http://`/`https://` URL checks, centralized error handling, origin-restricted CORS, graceful shutdown, and environment-based credential management.
-- **Authentication & Security:** HttpOnly cookie-based authentication with short-lived JWT access tokens (`15m`), rotating revocable refresh sessions stored as SHA-256 hashes in MongoDB (with replay detection), double-submit CSRF protection (`X-CSRF-Token`), Helmet security headers, NoSQL operator injection guards, rate limiting, bcrypt password hashing (12 rounds, 72 UTF-8 byte max), protected React Router routes, and strict per-user `owner` scoping on all `/api/applications` endpoints.
+## Problem Statement
+
+Job seekers commonly track roles across scattered spreadsheets, calendar apps, notes, and folders of resume versions. That fragmentation causes missed follow-ups, confusion over which resume version was sent to which employer, inconsistent interview timezones, and zero clear visibility into pipeline progress. **CareerTrack** consolidates the entire workflow into one secure, responsive, owner-isolated web application designed to run reliably on free-tier hosting (Render 512 MB RAM + MongoDB Atlas).
+
+---
+
+## Complete Implemented Features
+
+- **Authentication & Persistent Sessions (`/login`, `/register`):** HttpOnly cookie authentication (`ct_access` `15m` + rotating `ct_refresh` `7d`), refresh-token replay detection, double-submit CSRF protection (`X-CSRF-Token`), per-session revocation (`sid`) + global invalidation (`authVersion`), bcrypt hashing (12 rounds, 72 UTF-8 byte limit), and zero tokens stored in `localStorage`.
+- **Dashboard Overview (`/dashboard`):** Personalized greeting, real MongoDB-aggregated KPI cards, 30-day application activity chart, status distribution chart, recent applications, upcoming interviews, follow-up reminders, weekly goal tracker, and quick actions.
+- **Applications Management (`/applications`):** Full CRUD with accessible modals, debounced search (company/role/location), status & work-mode filters, sorting, server-side pagination, status transition history timeline, resume linking, optional `jobDescription`, and safe external URL checks.
+- **Kanban Board & Status History (`/kanban`):** Drag-and-drop (`@dnd-kit/core`) across all 7 statuses (`Saved`, `Applied`, `Assessment`, `Interview`, `Offer`, `Rejected`, `Withdrawn`) with keyboard support and **Move** dropdown alternatives, optimistic concurrency (`statusVersion` / `409 Conflict`), per-column pagination (`Load More`), and dedicated `status_history` audit trail.
+- **Interview Calendar (`/interviews`):** Month, Week (06:00–22:00 with overlap layout), and mobile-friendly Agenda views; IANA timezone & DST-safe conversion (`Intl.DateTimeFormat`); non-blocking overlap warnings; separate scheduling `status` and `outcome`; upcoming interview panels.
+- **Reminders, Follow-ups & Notification Center (`/reminders`):** Lifecycle states (`Pending`, `Completed`, `Dismissed`) separated from read-time derived states (`Overdue`, `Due Today`, `Upcoming`, `Snoozed`); snooze presets (`15m`, `1h`, `tomorrow` at `09:00` local time, `1w`, `custom`); automatic deduplicated sync with `JobApplication.nextFollowUpDate` and future `Scheduled` interviews; in-app notification bell with 90-day retention and persistent read state.
+- **Private Resume Library (`/resumes`):** MongoDB BSON binary storage (`resume_files`, separate from metadata), max `2 MB/file`, `5 resumes/user`, `10 MB/user` atomic quotas, magic-byte + streaming `yauzl` OOXML validation (rejects macros/zip bombs), isolated child-process text extraction (`concurrency=1`, `queue=5`, `128 MB` worker heap, `10s` `SIGKILL` timeout), strict attachment-only PDF/DOCX downloads, escaped plain-text preview, versioned uploads, and transactional unlink-on-delete.
+- **Local Rule-Based Resume & Job Match Analyzer (`/analyzer`):** Zero external AI calls or API keys. Deterministic skill dictionary (`server/utils/skillDictionary.js`) + weighted scoring engine (`rule-based-1.0.0`, `weighted-v1`), alias & boundary-aware matching (`Java` vs `JavaScript`, `SQL` vs `NoSQL`, `Go`/`Golang` vs `"go"`, `C`, `React`), keyword-stuffing resistance, 2–3 resume comparison, deduplicated saved history (`30/user` quota), and pluggable future LLM interface (`defaultAnalysisProvider`).
+- **Advanced Analytics (`/analytics`):** UTC date-range filters (`7d`, `30d`, `90d`, `all`, `custom`), zero-denominator-safe metrics (`Interview-Stage Rate`, `Offer-Stage Rate`, `Positive Outcome Rate`), weekly trends (ISO Mon–Sun UTC), customizable weekly goal (`1–100`), work-mode distribution, top companies, live follow-up counts, and rule-based factual insights.
+- **Reports, CSV Exports & Personal Data JSON Export (`/reports`, `ExportModal`):** Unified summary dashboard, Recharts visualizations, browser-native **Print / Save as PDF** (`@media print` always prints light colors), RFC 4180 formula-safe CSV exports across 6 datasets (`applications`, `interviews`, `reminders`, `resumes`, `analyses`, `analytics`), column allowlists, opt-in sensitive fields, `5,000`-row / `10 MB` caps, and password-confirmed versioned JSON export in **Settings → Data & Privacy**.
+- **User Profile, Settings & Appearance (`/settings`):** Profile + initials avatar, **Appearance** (`Light`, `Dark`, `System` with CSP-safe `/theme-init.js`, OS listener, cross-tab sync, and `User.appearance` persistence), Career & Regional preferences (`timezone`, `timeFormat`, `dateFormat`, `weeklyGoal`), Notification toggles & lead times, Security (password change + active session families), and transactional Account Deletion across all 12 collections.
+- **Resilience & Branding:** Original CareerTrack SVG logo & favicon, `ErrorBoundary`, `NotFoundPage` (`404`), dynamic per-route browser titles, toast notifications (`success`, `warning`, `error`, `info`), and `prefers-reduced-motion` support.
+
+---
 
 ## Technology Stack
 
 | Layer | Technologies |
 |---|---|
-| **Frontend** | React 19, Vite 8, Tailwind CSS v4, Oxlint |
-| **Backend** | Node.js, Express 5, Mongoose 9, `cors`, `dotenv`, `nodemon` |
-| **Database** | MongoDB Atlas (`careertrack` database) |
+| **Frontend** | React 19, Vite 8, Tailwind CSS v4, React Router DOM 7, Recharts 3, Lucide React, `@dnd-kit/core`, Oxlint |
+| **Backend** | Node.js `>=20` (developed on `v24.18.0`), Express 5, Mongoose 9, `bcryptjs`, `jsonwebtoken`, `helmet`, `cors`, `cookie-parser`, `express-rate-limit`, `dotenv`, `multer`, `pdf-parse`, `yauzl` |
+| **Database** | MongoDB Atlas (`careertrack`, replica-set ACID transactions) |
+| **Testing & Dev** | Node.js built-in test runner (`node --test`), `mongodb-memory-server` (`MongoMemoryReplSet`, dev-only), `nodemon` |
 
-## Project Structure
+---
+
+## System Architecture & Data Flow
+
+CareerTrack is structured as a **single-service full-stack application** in production: Express serves both `/api/*` endpoints and the compiled React SPA (`client/dist`) from the same HTTPS origin. During local development, Vite runs on `:5173` and proxies `/api/*` to Express on `:5000`.
+
+```mermaid
+flowchart LR
+  Browser["React 19 SPA (Vite / client/dist)"] -->|"HttpOnly Cookies + X-CSRF-Token"| Express["Express 5 API (/api/*)"]
+  Express --> Security["Helmet CSP + CORS + NoSQL Guard + Rate Limiters"]
+  Security --> Auth["requireAuth (JWT ver + active sid check)"]
+  Auth --> Controllers["Domain Controllers & Transactions"]
+  Controllers --> Mongo[("MongoDB Atlas / Local ReplSet")]
+  Controllers --> Worker["Forked Extraction Worker (PDF/DOCX, 128 MB heap)"]
+  Controllers --> NLP["Local Rule-Based Analyzer Engine"]
+  Controllers --> CSV["RFC 4180 Formula-Safe CSV Builder"]
+```
+
+**Request flow:**
+1. Client loads `/theme-init.js` (external same-origin script, CSP `script-src 'self'`) before React mounts to prevent theme flashing.
+2. Mutating requests fetch/reuse a double-submit `ct_csrf` cookie and attach `X-CSRF-Token`.
+3. `AuthContext` verifies `GET /api/auth/me` and shares a single-flight `POST /api/auth/refresh` on `401`.
+4. Every protected controller derives `owner` strictly from `req.user.id` — never trusting client-supplied owner IDs.
+5. Multi-document state changes (status history, cascade deletes, resume/analysis quotas, write-conflict guards) execute inside MongoDB transactions (`server/utils/transaction.js`).
+
+---
+
+## Folder Structure
 
 ```text
 CareerTrack/
 ├── .gitignore
+├── package.json                       # Root single-service build/start scripts
 ├── README.md
+├── docs/
+│   └── Code0-Evidence.pdf             # CodeZero assessment evidence PDF (link)
 ├── client/
 │   ├── .env.example
 │   ├── .gitignore
-│   ├── index.html
+│   ├── .oxlintrc.json
+│   ├── index.html                     # Loads /favicon.svg and CSP-safe /theme-init.js
 │   ├── package.json
-│   ├── vite.config.js          # Tailwind plugin + /api proxy to localhost:5000
+│   ├── vite.config.js                 # Tailwind v4 plugin + /api proxy -> :5000
+│   ├── public/
+│   │   ├── favicon.svg                # Original CareerTrack geometric SVG favicon
+│   │   └── theme-init.js              # CSP-compatible pre-paint theme initializer
 │   └── src/
 │       ├── main.jsx
-│       ├── index.css           # Tailwind CSS v4 entry & base layer
-│       ├── App.jsx             # Main view orchestrator & state management
-│       ├── constants/
-│       │   └── applications.js # Shared enums, badge mappings & sort options
-│       ├── services/
-│       │   ├── api.js          # Reusable fetch client with ApiError handling
-│       │   └── applications.js # Domain CRUD API helpers
-│       ├── utils/
-│       │   └── format.js       # Date formatters, URL check & form validators
-│       └── components/
-│           ├── Sidebar.jsx
-│           ├── TopBar.jsx
-│           ├── StatsGrid.jsx
-│           ├── FilterBar.jsx
-│           ├── ApplicationsTable.jsx
-│           ├── ApplicationFormModal.jsx
-│           ├── ApplicationDetailModal.jsx
-│           ├── DeleteConfirmModal.jsx
-│           ├── SettingsView.jsx
-│           ├── StatusBadge.jsx
-│           ├── Toast.jsx
-│           └── Icons.jsx
+│       ├── App.jsx                    # ErrorBoundary, Providers, lazy-loaded routes
+│       ├── index.css                  # Tailwind v4 @custom-variant dark, tokens, print CSS
+│       ├── constants/                 # applications, exports, interviews, navigation, reminders, resumes, settings
+│       ├── context/                   # AuthContext, ThemeContext + context instances
+│       ├── hooks/                     # useAuth, useTheme, useChartTheme
+│       ├── services/                  # api.js (fetch + download) & domain API modules
+│       ├── utils/                     # authValidation, format, timezone
+│       ├── pages/                     # Login, Register, Dashboard, Applications, Kanban,
+│       │                              # Interviews, Reminders, Resumes, Analyzer, Analytics,
+│       │                              # Reports, Settings, NotFound
+│       └── components/                # Shared layout/modals + analytics/, analyzer/, exports/,
+│                                      # interviews/, kanban/, reminders/, resumes/, settings/
 └── server/
     ├── .env.example
     ├── .gitignore
     ├── package.json
-    ├── server.js               # Express app, CORS, health route & graceful shutdown
-    ├── config/
-    │   └── db.js               # Validated MongoDB Atlas connection manager
-    ├── models/
-    │   └── JobApplication.js   # Mongoose schema, validators & indexes
-    ├── middleware/
-    │   ├── validateApplication.js # ObjectId & allowlisted payload validation
-    │   └── errorHandler.js     # 404 & centralized error middleware
-    ├── controllers/
-    │   └── applicationController.js
-    └── routes/
-        └── applicationRoutes.js
+    ├── server.js                      # Express app, Helmet CSP, CORS, routes, SPA fallback
+    ├── config/                        # auth.js (JWT/cookies), db.js (validated Atlas URI)
+    ├── models/                        # 12 Mongoose models (see below)
+    ├── middleware/                    # authMiddleware, securityMiddleware, errorHandler, validators
+    ├── controllers/                   # auth, application, interview, reminder, notification,
+    │                                  # resume, analysis, reportExport
+    ├── routes/                        # Express routers mounted under /api/*
+    ├── utils/                         # analytics, csvGenerator, exportSchemas, reminders,
+    │                                  # resumeAnalyzerEngine, resumeExtractor(+Worker),
+    │                                  # resumeSecurity, skillDictionary, statusHistory,
+    │                                  # timezone, transaction
+    ├── scripts/
+    │   ├── qa-db.js                   # Isolated loopback MongoMemoryReplSet (127.0.0.1:27018)
+    │   └── qa-server.js               # Isolated QA backend launcher (never uses server/.env MONGO_URI)
+    └── tests/
+        ├── helpers/testDb.js          # Fail-closed loopback test DB helper
+        └── *.test.js                  # 16 test files (23 suites, 61 tests)
 ```
 
-## Prerequisites
+---
 
-- **Node.js** `20+` (developed on `v24.18.0`)
-- **npm** `10+`
-- A **MongoDB Atlas** cluster with your current IP address whitelisted under **Network Access**
+## MongoDB Models & Relationships
 
-## Environment Setup
+CareerTrack uses **12 owner-scoped Mongoose collections** to avoid unbounded embedded arrays and keep binary blobs isolated from metadata queries:
 
-1. **Backend** — copy `server/.env.example` to `server/.env` and fill in your Atlas connection string:
-
-   ```env
-   PORT=5000
-   NODE_ENV=development
-   MONGO_URI=mongodb://<username>:<password>@<cluster-shard-hosts>/careertrack?ssl=true&replicaSet=<replica-set>&authSource=admin
-   CLIENT_URL=http://localhost:5173
-   JWT_SECRET=replace_with_a_long_random_secret_at_least_32_characters
-   ACCESS_TOKEN_EXPIRES_IN=15m
-   REFRESH_TOKEN_DAYS=7
-   TRUST_PROXY=0
-   ```
-
-   > **Important:** Remove any `<` and `>` placeholder brackets around credentials, include `/careertrack` before `?`, generate a strong `JWT_SECRET` (≥ 32 chars, e.g. `node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"`), set `TRUST_PROXY=1` only behind a single trusted reverse proxy, and never commit `.env` files to Git.
-
-2. **Frontend (optional)** — during local development the Vite proxy automatically forwards `/api` requests to `http://localhost:5000`. For production or custom API hosts, copy `client/.env.example` to `client/.env` and set:
-
-   ```env
-   VITE_API_URL=https://your-api-domain.com/api
-   ```
-
-   Never put database credentials or private keys in frontend environment variables.
-
-## Installation & Development
-
-Install dependencies in both folders:
-
-```bash
-cd server
-npm install
-
-cd ../client
-npm install
+```mermaid
+erDiagram
+  USER ||--o{ REFRESH_SESSION : "has active"
+  USER ||--o{ JOB_APPLICATION : "owns"
+  USER ||--o{ RESUME : "owns"
+  USER ||--|| RESUME_QUOTA : "tracks"
+  USER ||--|| ANALYSIS_QUOTA : "tracks"
+  RESUME ||--|| RESUME_FILE : "stores BSON bytes"
+  RESUME ||--o{ JOB_APPLICATION : "linked (nullable)"
+  RESUME ||--o{ RESUME_ANALYSIS : "analyzed by"
+  JOB_APPLICATION ||--o{ STATUS_HISTORY : "records"
+  JOB_APPLICATION ||--o{ INTERVIEW : "schedules"
+  JOB_APPLICATION ||--o{ REMINDER : "triggers"
+  JOB_APPLICATION ||--o{ RESUME_ANALYSIS : "linked (nullable)"
+  INTERVIEW ||--o{ REMINDER : "triggers"
+  REMINDER ||--o{ NOTIFICATION : "emits"
 ```
 
-Run backend and frontend in two separate terminals:
-
-```bash
-# Terminal 1 — Backend API (http://localhost:5000)
-cd server
-npm run dev
-
-# Terminal 2 — Frontend Dev Server (http://localhost:5173)
-cd client
-npm run dev
-```
-
-### Useful Commands
-
-| Folder | Command | Description |
+| Model | Collection | Key Purpose & Indexes |
 |---|---|---|
-| `server/` | `npm run dev` | Start API with `nodemon` auto-reload |
-| `server/` | `npm start` | Start API in production mode (`node server.js`) |
-| `server/` | `npm test` | Run automated security, auth & data-isolation regression tests (`node --test`) |
-| `client/` | `npm run dev` | Start Vite dev server on port `5173` |
-| `client/` | `npm run build` | Build production bundle into `client/dist/` |
-| `client/` | `npm run preview` | Preview built frontend locally |
-| `client/` | `npm run lint` | Run Oxlint checks |
+| `User` | `users` | Account credentials (`password` `select: false`), `authVersion`, profile, career/regional/notification prefs, `appearance` |
+| `RefreshSession` | `refresh_sessions` | SHA-256 `tokenHash`, `familyId`, `revokedAt`, `expiresAt` (rotation & replay protection) |
+| `JobApplication` | `job_applications` | Core pipeline record, `statusVersion`, `nextFollowUpDate`, optional `jobDescription`, nullable `resume` ref; owner/status/workMode/date/text indexes |
+| `StatusHistory` | `status_history` | Append-only status transition audit log (`source`, `isBaseline`, `transitionedAt`) |
+| `Interview` | `interviews` | Multiple rounds per app, UTC `startAt`/`endAt` + IANA `timezone`, separate `status` & `outcome`, `version` |
+| `Reminder` | `reminders` | Persisted lifecycle states (`Pending`/`Completed`/`Dismissed`), snooze `snoozedUntil`, unique `{ owner, deduplicationKey }` partial index |
+| `Notification` | `notifications` | In-app alerts with 90-day retention & unique `{ owner, deduplicationKey }` |
+| `Resume` | `resumes` | Metadata only; `extractedText` (`select: false`), unique `{ owner, fileHash }`, partial unique default index, write-lock touch fields (`lastAnalyzedAt`, `lastLinkedAt`) |
+| `ResumeFile` | `resume_files` | Separate native BSON `Buffer` storage (`data`) |
+| `ResumeQuota` | `resume_quotas` | Atomic per-user `fileCount` (max `5`) & `totalBytes` (max `10 MB`) |
+| `ResumeAnalysis` | `resume_analyses` | Rule-based score & breakdown (`jobDescription` `select: false`), unique `{ owner, inputHash }` |
+| `AnalysisQuota` | `analysis_quotas` | Atomic per-user saved analysis counter (max `30`) |
 
-## Frontend Routes & Session Behavior
+**Cascade guarantees:** Deleting an account atomically removes all documents across all 12 collections. Deleting an application atomically removes its `status_history`, `interviews`, `reminders`, and `notifications` while preserving resumes and unlinking analyses. Deleting a resume atomically unlinks applications (never deleting them), deletes linked analyses, and decrements both quotas.
 
-| Route | Access | Description |
-|---|---|---|
-| `/` | Redirect | Sends authenticated users to `/dashboard` and guests to `/login` |
-| `/login` | Public only | Sign-in form (redirects authenticated users to `/dashboard`) |
-| `/register` | Public only | Account creation form with password match & 72-byte validation |
-| `/dashboard` | Protected | Personalized dashboard overview, KPIs, 7d/30d chart, recent apps & follow-ups |
-| `/applications` | Protected | Dedicated search, filter, sort, pagination & full CRUD management |
-| `/kanban` | Protected | Drag-and-drop Kanban board with keyboard/menu movement & per-column loading |
-| `/interviews` | Protected | Timezone-aware Interview Calendar (Month, Week, Agenda), scheduling & upcoming panel |
-| `/reminders` | Protected | Reminders & Follow-ups management, smart suggestions & notification center |
-| `/resumes` | Protected | Private PDF & DOCX Resume Library, previews, versions & application linking |
-| `/analyzer` | Protected | Local rule-based Resume & Job Match Analyzer, comparison & history |
-| `/analytics` | Protected | Advanced analytics, date filters, weekly goal, insights & follow-up overview |
-| `/settings` | Protected | Account security & live backend connection status |
-| `*` | Redirect | Unknown routes redirect cleanly to `/dashboard` or `/login` |
+---
 
-### Persistent Session & CSRF Behavior
+## API Endpoints
 
-- **HttpOnly Cookie Sessions:** No authentication tokens are returned in JSON response bodies or stored in `localStorage`/`sessionStorage`. Access tokens (`ct_access`, `Path=/api`, `15m`) and rotating refresh tokens (`ct_refresh`, `Path=/api/auth`, `7d`) use `HttpOnly`, `SameSite=Lax`, and `Secure` automatically when `NODE_ENV=production`.
-- **Page Refresh Persistence:** On load, the frontend verifies `GET /api/auth/me` (silently refreshing via single-flight `POST /api/auth/refresh` if the short-lived access cookie expired) so sessions survive browser refreshes cleanly.
-- **Rotation & Replay Protection:** Refresh tokens are stored in MongoDB (`refresh_sessions`) only as SHA-256 hashes. Every refresh atomically rotates the token; replaying a previously rotated token revokes the entire session family.
-- **Multi-Tab Refresh Note:** Within a single tab, concurrent `401` responses share one refresh request. Across multiple open tabs, simultaneous expiry/refresh requests carry the same cookie and the second tab can trigger replay revocation (signing both tabs out safely). Cross-tab coordination (e.g., Web Locks API / `BroadcastChannel`) can be added if needed.
-- **Logout Revocation:** `POST /api/auth/logout` revokes the entire session family server-side, clears all auth/CSRF cookies, and wipes private dashboard state.
-- **CSRF Protection:** All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require a valid double-submit `ct_csrf` cookie + matching `X-CSRF-Token` header (fetched from `GET /api/auth/csrf`) and matching allowed `Origin`.
+Base URL: `/api` (Envelope: `{ success, message?, data, pagination? }`)
 
-## API Overview
-
-Base URL: `/api`
-
-### Public Endpoints
-
+### Public
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/` | API welcome response |
-| `GET` | `/api/health` | Server & MongoDB connection health check |
-| `GET` | `/api/auth/csrf` | Issue or reuse the double-submit CSRF cookie & token |
-| `POST` | `/api/auth/register` | Register a new account (CSRF + rate-limited; sets HttpOnly cookies) |
-| `POST` | `/api/auth/login` | Log in with email & password (CSRF + rate-limited; sets HttpOnly cookies) |
-| `POST` | `/api/auth/refresh` | Rotate refresh token & reissue access cookie (CSRF + rate-limited) |
-| `POST` | `/api/auth/logout` | Revoke session family server-side & clear cookies (CSRF) |
+| `GET` | `/` | API welcome message (when SPA serving is disabled) |
+| `GET` | `/api/health` | Health & DB status (omits DB name when `NODE_ENV=production`) |
+| `GET` | `/api/auth/csrf` | Issue/reuse double-submit CSRF cookie & token |
+| `POST` | `/api/auth/register` | Create account (CSRF, rate-limited; sets HttpOnly cookies) |
+| `POST` | `/api/auth/login` | Sign in (CSRF, rate-limited; sets HttpOnly cookies) |
+| `POST` | `/api/auth/refresh` | Rotate refresh token & reissue access cookie |
+| `POST` | `/api/auth/logout` | Revoke session family & clear cookies |
 
-### Protected Endpoints
+### Protected (`ct_access` HttpOnly cookie + `X-CSRF-Token` on mutations)
+| Domain | Endpoints |
+|---|---|
+| **Auth / Profile / Prefs** | `GET /auth/me`, `GET/PATCH /auth/profile`, `GET/PATCH /auth/preferences` (incl. `appearance`, `timezone`, `weeklyGoal`), `POST /auth/change-password`, `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `POST /auth/sessions/revoke-others`, `POST /auth/sessions/revoke-all`, `GET /auth/privacy-summary`, `DELETE /auth/account` |
+| **Applications & Kanban** | `GET /applications`, `GET /applications/stats`, `GET /applications/analytics`, `GET /applications/board`, `GET /applications/:id`, `GET /applications/:id/history`, `POST /applications`, `PATCH /applications/:id`, `PATCH /applications/:id/status`, `DELETE /applications/:id` |
+| **Interviews** | `GET /interviews`, `POST /interviews`, `GET /interviews/:id`, `PATCH /interviews/:id`, `DELETE /interviews/:id` |
+| **Reminders & Notifications** | `GET /reminders`, `GET /reminders/summary`, `POST /reminders`, `POST /reminders/reconcile`, `GET /reminders/:id`, `PATCH /reminders/:id`, `PATCH /reminders/:id/complete`, `PATCH /reminders/:id/snooze`, `DELETE /reminders/:id`, `GET /notifications`, `POST /notifications/reconcile`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all` |
+| **Resumes** | `GET /resumes`, `GET /resumes/summary`, `POST /resumes`, `GET /resumes/:id`, `PATCH /resumes/:id`, `PATCH /resumes/:id/default`, `GET /resumes/:id/text`, `GET /resumes/:id/download` (**attachment-only**, `nosniff`, `no-store`), `POST /resumes/:id/retry-extraction`, `GET /resumes/:id/applications`, `DELETE /resumes/:id` |
+| **Resume Analyzer** | `POST /analyses`, `POST /analyses/compare`, `GET /analyses`, `GET /analyses/summary`, `GET /analyses/:id`, `DELETE /analyses/:id` |
+| **Reports & Exports** | `GET /reports/summary`, `POST /exports/preview`, `POST /exports/applications`, `POST /exports/interviews`, `POST /exports/reminders`, `POST /exports/resumes`, `POST /exports/analyses`, `POST /exports/analytics`, `POST /exports/personal-data` (password-confirmed JSON) |
 
-Protected endpoints authenticate via the **`ct_access` HttpOnly cookie** (sent automatically with `credentials: 'include'`). State-changing requests also require the `X-CSRF-Token` header.
+---
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/auth/me` | Return the authenticated user's profile, preferences & avatar settings |
-| `GET` | `/api/auth/profile` | Fetch the authenticated user's profile fields |
-| `PATCH` | `/api/auth/profile` | Update allowlisted profile fields (`name`, `headline`, `bio`, `location`, URLs, `avatarColor`; email read-only) |
-| `GET` | `/api/auth/preferences` | Fetch career, regional & notification preferences |
-| `PATCH` | `/api/auth/preferences` | Update `weeklyGoal` (`1–100`), career prefs, `timezone`, `timeFormat`, `dateFormat`, and notification prefs (reconciles pending auto-reminders) |
-| `POST` | `/api/auth/change-password` | Verify current password, update hash, bump `authVersion`, revoke all sessions & clear cookies (rate-limited, CSRF) |
-| `GET` | `/api/auth/sessions` | List active sessions grouped by `familyId` (no raw tokens or hashes) |
-| `DELETE` | `/api/auth/sessions/:id` | Revoke one logical session family belonging to the authenticated user |
-| `POST` | `/api/auth/sessions/revoke-others` | Sign out all other active sessions |
-| `POST` | `/api/auth/sessions/revoke-all` | Bump `authVersion`, revoke all sessions & clear cookies |
-| `GET` | `/api/auth/privacy-summary` | Return real owner-scoped counts & account creation date |
-| `DELETE` | `/api/auth/account` | Permanently delete user + all owned records (incl. resumes & files) in one ACID transaction (requires password + `"DELETE MY ACCOUNT"`; rate-limited, CSRF) |
-| `GET` | `/api/resumes` | List owned resume metadata (`search`, `fileType`, `extractionStatus`, `sortBy`, `order`, `page`, `limit`; no binary/text) |
-| `GET` | `/api/resumes/summary` | Global counts, default resume, storage usage & limits |
-| `POST` | `/api/resumes` | Upload PDF/DOCX (`multipart/form-data`, max `2 MB`, CSRF + upload rate-limited) |
-| `GET` | `/api/resumes/:id` | Metadata + current linked-application outcome snapshot (no `extractedText`) |
-| `PATCH` | `/api/resumes/:id` | Edit metadata (mandatory `expectedVersion` → `409`) |
-| `PATCH` | `/api/resumes/:id/default` | Transactionally switch default resume (does not alter existing app links) |
-| `GET` | `/api/resumes/:id/text` | Explicit owner-scoped extracted plain text (`no-store`) |
-| `GET` | `/api/resumes/:id/download` | Authenticated binary download (`nosniff`, `no-store`; `?inline=true` for PDF preview) |
-| `POST` | `/api/resumes/:id/retry-extraction` | Explicit bounded extraction retry in isolated worker |
-| `GET` | `/api/resumes/:id/applications` | List owned applications linked to this resume |
-| `DELETE` | `/api/resumes/:id` | Transactionally unlinks apps (preserves them), removes associated analyses & decrements quotas |
-| `POST` | `/api/analyses` | Run local rule-based resume-to-job analysis (deduped, 30/user quota, 10/15m rate limit, CSRF) |
-| `POST` | `/api/analyses/compare` | Compare 2–3 owned `Ready` resumes against one shared job description |
-| `GET` | `/api/analyses` | Lightweight owner-scoped analysis history (`search`, `resumeId`, `applicationId`, `minScore`, `maxScore`, pagination) |
-| `GET` | `/api/analyses/summary` | Total saved analyses, quota & latest analysis |
-| `GET` | `/api/analyses/:id` | Full saved analysis detail (incl. `jobDescription`, `no-store`) |
-| `DELETE` | `/api/analyses/:id` | Transactionally delete analysis & decrement `AnalysisQuota` |
-| `GET` | `/api/applications/stats` | Aggregated counts, 30d activity, upcoming follow-ups & `positiveOutcomeRate` |
-| `GET` | `/api/applications/analytics` | Owner-scoped analytics (`range=7d\|30d\|90d\|all\|custom`, `startDate`, `endDate`) |
-| `GET` | `/api/applications` | List the authenticated user's applications (`search`, `status`, `workMode`, `sortBy`, `order`, `page`, `limit`) |
-| `GET` | `/api/applications/board` | Owner-scoped Kanban columns with total counts & bounded card lists (plus per-column `Load More`) |
-| `GET` | `/api/applications/:id/history` | Owner-scoped status transition timeline for an application |
-| `PATCH` | `/api/applications/:id/status` | Concurrency-safe status update (`expectedStatus`, `expectedVersion`, `source`; CSRF required) |
-| `GET` | `/api/applications/:id` | Fetch a single owned application (`404` if missing or owned by another user) |
-| `POST` | `/api/applications` | Create a new application (server assigns `owner` from authenticated session) |
-| `PATCH` | `/api/applications/:id` | Update allowlisted fields on an owned application (`owner` cannot be changed) |
-| `DELETE` | `/api/applications/:id` | Delete an owned application (transactionally removes associated `status_history` & `interviews`) |
-| `GET` | `/api/interviews` | List owned interviews (`start`, `end`, `application`, `status`, `upcoming=true`, `limit` max `200`) |
-| `POST` | `/api/interviews` | Schedule an interview for an owned application (CSRF required; non-blocking overlap warnings) |
-| `GET` | `/api/interviews/:id` | Fetch a single owned interview (`404` if missing or owned by another user) |
-| `PATCH` | `/api/interviews/:id` | Edit/reschedule/cancel/complete/record outcome with optimistic concurrency (`expectedVersion`) |
-| `DELETE` | `/api/interviews/:id` | Delete an owned interview (transactionally removes its reminders & notifications; preserves app) |
-| `GET` | `/api/reminders` | List owned reminders with derived states, search, filters, sorting & bounded pagination |
-| `GET` | `/api/reminders/summary` | Global counts (`overdue`, `dueToday`, `upcoming`, `snoozed`, `completed`), next task & smart suggestions |
-| `POST` | `/api/reminders` | Create standalone or linked reminder (verifies ownership & app/interview consistency; CSRF required) |
-| `POST` | `/api/reminders/reconcile` | Explicit idempotent backfill for legacy applications & scheduled interviews |
-| `GET` | `/api/reminders/:id` | Fetch single owned reminder |
-| `PATCH` | `/api/reminders/:id` | Edit allowlisted fields (mandatory `expectedVersion` → `409` on conflict) |
-| `PATCH` | `/api/reminders/:id/complete` | Complete, dismiss, or reopen (`action`, mandatory `expectedVersion`) |
-| `PATCH` | `/api/reminders/:id/snooze` | Snooze (`15m`, `1h`, `tomorrow`, `1w`, `custom`; preserves original `dueAt`) |
-| `DELETE` | `/api/reminders/:id` | Delete owned reminder and its notifications (preserves linked app/interview) |
-| `GET` | `/api/notifications` | Bounded recent notifications + unread count (no hidden writes) |
-| `POST` | `/api/notifications/reconcile` | Idempotent generation of due in-app notifications + 90-day retention pruning |
-| `PATCH` | `/api/notifications/:id/read` | Mark single notification read (persistent) |
-| `PATCH` | `/api/notifications/read-all` | Mark all notifications read |
-| `GET` | `/api/reports/summary` | Unified owner-scoped summary for `/reports` & printable report (`range=7d\|30d\|90d\|all\|custom`) |
-| `POST` | `/api/exports/preview` | Exact record count, allowlisted columns & limit check before downloading |
-| `POST` | `/api/exports/applications` | Formula-safe CSV export of all matching applications (filters, columns, opt-in sensitive fields) |
-| `POST` | `/api/exports/interviews` | Formula-safe CSV export of interviews (optional meeting URL/interviewer/notes) |
-| `POST` | `/api/exports/reminders` | Read-only CSV export of reminders (never mutates records or emits notifications) |
-| `POST` | `/api/exports/resumes` | Resume metadata & linked outcome CSV export (no binary files or extracted text) |
-| `POST` | `/api/exports/analyses` | Saved match analyses CSV export (`Estimated Alignment Score` label) |
-| `POST` | `/api/exports/analytics` | Tabular analytics summary CSV strictly matching `/api/applications/analytics` |
-| `POST` | `/api/exports/personal-data` | Password-confirmed versioned JSON export (`3 req / 15m`; excludes auth secrets & binary resumes) |
+## Local Installation & Environment Configuration
 
-Responses follow a consistent envelope:
-- Success: `{ success: true, message?, data, pagination? }`
-- Error: `{ success: false, message, details? }`
+### Prerequisites
+- Node.js `>=20` (developed on `v24.18.0`) & npm `10+`
+- MongoDB Atlas cluster (optional for offline automated tests & isolated manual QA)
 
-## Security Notes
+### Install Dependencies
+```bash
+npm --prefix server install
+npm --prefix client install
+```
 
-- Database credentials and `JWT_SECRET` exist only in `server/.env` (ignored by root and backend `.gitignore` files).
-- `helmet` security headers, explicit `trust proxy` opt-in (`TRUST_PROXY=1`), `100kb` JSON body limit, `Cache-Control: no-store` on private routes, and recursive NoSQL injection / prototype-pollution checks are enabled.
-- `validateMongoUri()` fails safely on missing/malformed URIs, placeholder `<`/`>` characters, or invalid database names without logging secrets.
-- Passwords are validated against bcrypt's 72-byte UTF-8 limit on both frontend and backend, hashed with bcrypt (cost `12`), and stripped from all API responses.
-- JWT access tokens are strictly pinned to `HS256` with `type: "access"`, verified against a live user record on every protected request.
-- Every `/api/applications` query and aggregation is scoped to `req.user.id`; cross-user ID lookups return `404` to avoid disclosing record existence.
-- API validation strips unknown properties (including client-supplied `owner` fields) to prevent mass assignment and enforces strict 24-character hex ObjectIds.
-- Job URLs only accept `http://` and `https://` protocols on both backend and frontend.
+### Environment Variables (`server/.env`, copied from `server/.env.example`)
+Never commit real `.env` files or credentials.
+```env
+PORT=5000
+NODE_ENV=development
+MONGO_URI=mongodb://<username>:<password>@<cluster-shard-hosts>/careertrack?ssl=true&replicaSet=<replica-set>&authSource=admin
+CLIENT_URL=http://localhost:5173
+JWT_SECRET=replace_with_a_long_random_secret_at_least_32_characters
+ACCESS_TOKEN_EXPIRES_IN=15m
+REFRESH_TOKEN_DAYS=7
+TRUST_PROXY=0
+```
+Optional frontend override (`client/.env`, leave unset for Vite proxy / single-service Render deployment):
+```env
+VITE_API_URL=https://your-api-domain.com/api
+```
 
-## Kanban Board & Status Transition History
+### Run Offline Isolated Manual QA Environment (Windows PowerShell)
+No Atlas access or `server/.env` changes required:
+```powershell
+# Terminal 1 — Isolated loopback MongoDB replica set (127.0.0.1:27018/careertrack_manual_qa)
+node server/scripts/qa-db.js
 
-- **Drag-and-drop + Accessible Alternatives:** Built with `@dnd-kit/core` supporting pointer, touch, and keyboard navigation (`DragOverlay`, screen-reader announcements, cancelled-drag restore). Every card also provides a **Move** dropdown menu so users can change status without dragging.
-- **Status History Collection (`status_history`):** Stored in a dedicated owner-scoped MongoDB collection (avoiding unbounded embedded arrays). Events capture `application`, `owner`, `fromStatus`, `toStatus`, `source` (`created`, `edit`, `kanban`, `status_api`, `baseline`), `isBaseline`, and server-generated `transitionedAt`. Deleting an application automatically removes its history records.
-- **Optimistic Concurrency:** `JobApplication.statusVersion` increments atomically on every real status change. Stale concurrent updates return `409 Conflict` with the latest server status/version, rolling back the board UI and refreshing cleanly. Dropping a card into its current column is a no-op (zero duplicate history events).
-- **Atomic Transactions & Cascade Delete:** Application creation, status updates (with `StatusHistory` writes), and application deletion run inside MongoDB transactions (`server/utils/transaction.js`) so `JobApplication`, `StatusHistory`, and `Interview` records remain consistent. `PATCH /api/applications/:id/status` requires at least one concurrency guard (`expectedStatus` or `expectedVersion`).
-- **Legacy Compatibility:** Existing applications created before transition tracking record an honest `baseline` snapshot on their first status change (using the actual initialization timestamp — never fabricated earlier dates). Historical conversion-funnel analytics can safely build on genuine transition records collected going forward.
+# Terminal 2 — Isolated backend on port 5000 (overrides MONGO_URI before dotenv loads)
+node server/scripts/qa-server.js
 
-## Interview Calendar & Timezone Handling
+# Terminal 3 — Frontend dev server on port 5173
+npm --prefix client run dev
+```
 
-- **Dedicated `Interview` Model (`interviews` collection):** Linked to both `owner` (`User`) and `application` (`JobApplication`) so multiple rounds can be scheduled per application without altering the application's overall status. Supports interview types (`Recruiter Screening`, `Technical`, `Coding Assessment`, `HR`, `Managerial`, `Behavioral`, `System Design`, `Final Round`, `Other`), separate scheduling `status` (`Scheduled`, `Completed`, `Cancelled`) and `outcome` (`Pending`, `Passed`, `Failed`, `No Response`), meeting modes (`Online`, `In Person`, `Phone`), interviewer name, preparation notes, and optimistic concurrency `version`.
-- **Views & Integration:** Provides **Month**, **Week** (06:00–22:00 with side-by-side overlap layout), and **Agenda** (mobile-friendly chronological list) views, plus an **Upcoming Interviews** panel on both `/interviews` and `/dashboard`, and an **Interviews** section inside each application's detail modal.
-- **Timezone & DST Safety:** All timestamps are persisted in **UTC** alongside the selected **IANA timezone** (`Asia/Kolkata`, `America/New_York`, etc.). Conversion uses native `Intl.DateTimeFormat` (`server/utils/timezone.js`, zero external calendar libraries) to reject nonexistent spring-forward DST times and handle ambiguous fall-back DST times safely. The display timezone defaults to the browser's detected timezone and stays consistent across calendar, agenda, detail modal, and dashboard cards.
-- **Security & Non-Destructive Behavior:** Meeting links allow only safe `http://` and `https://` schemes and are never fetched by the server. Overlapping scheduled interviews emit non-blocking `OVERLAP` warnings. Cancelling preserves the record; deleting an interview preserves its application; deleting an application transactionally deletes its associated `status_history` and `interviews`.
-- **Known Limitations:** Calendar sync (Google/Outlook), email/SMS reminders, and recurring interviews are not yet implemented. Live end-to-end Atlas verification requires your current public IP to be allowed in MongoDB Atlas → Network Access.
+### Automated Tests & Builds
+```bash
+npm --prefix server test     # Isolated MongoMemoryReplSet (never touches Atlas)
+npm --prefix client run lint # Oxlint
+npm run build                # Root single-service build (server ci + client ci + vite build)
+npm start                    # Production start (serves API + client/dist)
+```
 
-## Reminders, Follow-ups & In-App Notifications
+---
 
-- **Lifecycle vs. Derived States:** `Reminder` persists only `Pending`, `Completed`, and `Dismissed`. Display states (`Overdue`, `Due Today`, `Upcoming`, `Snoozed`) are derived at read time from `effectiveDueAt` (`snoozedUntil` when snoozed, else original `dueAt`) in the user's selected IANA timezone (`server/utils/reminders.js`).
-- **Snooze Rules:** Supports `15m`, `1h`, `tomorrow` (**09:00 local time** in the user's display timezone, DST-safe), `1w`, and `custom`. Snoozing preserves the original `dueAt`.
-- **Single Source of Truth & Auto-Reminders:**
-  - **Application follow-ups:** `JobApplication.nextFollowUpDate` is the sole source of truth (`deduplicationKey: app-followup:<id>`, anchored to **`09:00` local time in the user's saved IANA timezone** so the exact intended calendar date is preserved everywhere from `Pacific/Honolulu` UTC-10 through `Pacific/Kiritimati` UTC+14). Changing `timezone` safely re-anchors pending non-snoozed follow-up reminders. Changing `nextFollowUpDate` updates & reopens; closing (`Offer`, `Rejected`, `Withdrawn`) auto-dismisses (`autoDismissed: true`); reopening restores auto-dismissed reminders while preserving manual dismissals. Completing/dismissing preserves `nextFollowUpDate` while automatically excluding that settled follow-up from Dashboard & Analytics counts.
-  - **Interview reminders:** Automatically creates prep (default `24h`, customizable `6h–72h`) and short-notice reminder (default `1h`, customizable `15m–3h`) for future `Scheduled` interviews (elapsed offsets are skipped). Changing lead times reconciles pending non-snoozed reminders. Rescheduling updates/reopens; completing/cancelling dismisses pending reminders.
-- **Transactional Cascade Deletion:** Deleting an application atomically deletes its `StatusHistory`, `Interview`s, `Reminder`s, and `Notification`s. Deleting an interview atomically deletes its `Reminder`s and `Notification`s while preserving the application. Deleting a reminder atomically deletes its `Notification`s.
-- **In-App Notification Center:** Uses persistent `Notification` documents with unique `{ owner, deduplicationKey }` indexes to prevent duplicate notifications under concurrent reconciliation, plus a **90-day retention policy**. Reconciliation only emits notifications for due reminders **within the last 90 days** so pruned notifications are never repeatedly recreated as unread (older overdue reminders remain visible in `/reminders`). The header bell runs `POST /api/notifications/reconcile` on load and every **2 minutes while the browser tab is visible** (pausing when hidden).
-- **In-App-Only Limitation:** Notifications are **in-app only** — email, SMS, Web Push, and service-worker delivery are not implemented. Missed due reminders are reconciled and displayed when you return to CareerTrack.
+## Security Implementation
 
-## User Profile, Security & Isolated Test Database
+- **Cookies & Tokens:** `HttpOnly`, `SameSite=Lax`, `Secure` in production (`NODE_ENV=production`); `HS256` access JWTs (`15m`, `ver` + mandatory `sid` revocation); SHA-256 hashed rotating refresh tokens with family revocation on replay.
+- **CSRF & CORS:** Double-submit `ct_csrf` cookie + `X-CSRF-Token` header on all mutating routes; strict `Origin` allowlist via `CLIENT_URL`; `TRUST_PROXY=1` opt-in only.
+- **Headers & Input Hardening:** Helmet CSP (`script-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), `nosniff`, `Cache-Control: no-store, no-cache, must-revalidate, private` on private APIs, `100kb` JSON body cap, recursive NoSQL operator/prototype-pollution stripping, strict ObjectId & field allowlists, and `http://`/`https://`-only URL checks.
+- **File Upload & Extraction:** Magic-byte validation (`%PDF-` / `PK\x03\x04`), streaming `yauzl` OOXML zip-bomb/macro rejection, isolated child-process worker (`concurrency=1`, `queue=5`, `128 MB` old-space limit, `10s` `SIGKILL` timeout), attachment-only PDF/DOCX downloads.
+- **CSV & Export Safety:** RFC 4180 escaping, formula-injection neutralization (`'` prefix for `= + - @ | %` and leading whitespace/control/BOM chars while preserving genuine numeric literals), traversal & CR/LF filename sanitization, column allowlists, opt-in sensitive fields, password confirmation for personal data JSON export, `5,000`-row / `10 MB` caps, and export rate limits.
+- **Privacy:** Local rule-based resume analysis (zero external AI calls), no sensitive personal characteristics in skill dictionary, zero secrets in `client/dist/` or Git history.
 
-- **Settings Sections (`/settings`):** Profile (with customizable initials avatar & read-only email), Career & Regional Preferences (shared single-source `weeklyGoal`, tags, work modes, employment types, IANA `timezone`, `12h`/`24h`, `dateFormat`), Notifications (category toggles & lead times — disabling stops new alerts without deleting reminders), Security (Change Password & Active Sessions grouped by family), and Data & Privacy (live counts & transactional Delete Account).
-- **Access-Token Invalidation (`authVersion`):** Access JWTs include `ver`. `requireAuth` checks `payload.ver === user.authVersion` on every protected request. Changing the password or calling `revoke-all` atomically increments `authVersion` and revokes all `RefreshSession` rows, invalidating existing access tokens immediately without a separate token blocklist.
-- **Isolated Local Testing (`MongoMemoryReplSet`):** `npm --prefix server test` runs every integration suite against an isolated, loopback-only (`127.0.0.1`) single-node WiredTiger replica set via `server/tests/helpers/testDb.js`. Tests **never** read `MONGO_URI` from `server/.env` and **never** fall back to Atlas (if `TEST_MONGO_URI` is set, non-loopback hosts fail closed). Run offline anytime with `npm --prefix server test`!
+---
 
-## Resume Management & Isolated Parsing
+## Testing Results & Known Limitations
 
-- **Storage Architecture (Render Free-Tier Friendly):** Files are **never** stored on the ephemeral Render filesystem. Metadata (`resumes`), native BSON binary `Buffer` contents (`resume_files` — **not** Base64), and atomic per-user quota counters (`resume_quotas`) live in separate MongoDB collections. Ordinary list/metadata queries never retrieve binary payloads or `extractedText` (`select: false`).
-- **Application-Level Quotas:** Maximum **2 MB per file**, **5 resumes per user**, and **10 MB aggregate storage per user** (enforced atomically inside MongoDB transactions so concurrent uploads cannot bypass limits). Note: these are application-level quotas, not guarantees about available MongoDB Atlas cluster storage.
-- **Upload Security:** Accepts **`.pdf` and `.docx` only** (`multer` bounded memory storage, `15 uploads / 15m` rate limit, CSRF checked before parsing). Ignores browser-provided MIME types and validates actual magic bytes (`%PDF-` / `PK\x03\x04`) plus streaming `yauzl` OOXML structure checks (`[Content_Types].xml`, `word/document.xml`, max 200 entries, max 10 MB decompressed, max 100:1 ratio, rejects `vbaProject`/`activeX` macros & executables). Duplicate files are blocked per owner via SHA-256 hash without leaking cross-account existence.
-- **Note on Malware:** Valid signature and OOXML checks do **not** guarantee a file is malware-free.
-- **Isolated Text Extraction:** Runs in a forked child process (`server/utils/resumeExtractorWorker.js`) with **concurrency cap = 1** (Render 512 MB RAM safe), **max queue size = 5**, **`--max-old-space-size=128`**, **max 30 PDF pages**, **max 100,000 chars**, and a **10-second hard timeout (`SIGKILL`)**. Valid files remain downloadable even if extraction fails or finds no text (e.g., scanned PDFs; OCR is not included). Binary downloads are always served as strict attachments (`Content-Disposition: attachment`, never inline PDF embeds).
-- **Preview, Versioning & Linking:** Uploading a new version creates a separate record to preserve historical application associations. Both PDF and DOCX previews display safely escaped plain text only (use **Download** for original formatted files). Deleting a resume atomically unlinks applications without deleting them and cleans up associated analyses; deleting an application preserves its resume and unlinks analyses; deleting an account atomically removes all resumes, binary files, quota records, and analyses.
-- **Session Revocation:** Access JWTs carry both `ver` (`authVersion`) and `sid` (session `familyId`). Revoking an individual session immediately blocks **both** its refresh cookie and its access JWT; password changes and `revoke-all` bump `authVersion` globally.
+### Verified Results
+- **Backend regression suite (before the Applications table dark-mode UI fix):** **61/61 tests passed across 23 suites** (`0` failed, `0` skipped, isolated loopback `MongoMemoryReplSet`; includes cross-feature E2E workflows A–D, concurrency/write-conflict tests, auth/CSRF/replay tests, resume/analyzer security tests, export/formula-injection tests, appearance preference tests, and 12-collection cascade deletion checks).
+- **Frontend lint (after the UI fix):** **Passed — 0 warnings, 0 errors** across `100` files (`oxlint`).
+- **Production build (after the UI fix):** **Passed** (`vite build` in `2.34s`; `dist/theme-init.js` and `dist/favicon.svg` verified present).
+- **Local production smoke test:** **16/16 checks passed** (`NODE_ENV=production` serving `client/dist`, SPA deep links, strict Helmet CSP, JSON `404` on unknown `/api/*`, `no-store` headers).
+- **Dependency audits (`--omit=dev`):** **0 production vulnerabilities** in both `server/` and `client/`. Dev-only: `2` moderate `minimatch` advisories via `nodemon` in `server/` (`0` high/critical).
+- **Secret & PII audit:** **0 real credentials**, **0 committed `.env`/dump/private-key files**, and **0 personal emails/phones/IPs** across tracked files and full Git history.
 
-## Resume & Job Match Analyzer (Local Rule-Based Engine)
+### Known Limitations
+- **Resume Analyzer:** Deterministic rule-based matching — **not** generative AI and **not** an official ATS score or hiring probability.
+- **Analytics Metrics:** `JobApplication` stores current `status` only; rate metrics reflect current-stage shares (not historical conversion funnels for legacy apps).
+- **Notifications & PDFs:** Notifications are **in-app only** (no email/SMS/push); printable reports use the browser's native Print / Save as PDF dialog (no server-side PDF generator).
+- **File Security:** Signature and OOXML validation do not guarantee uploaded files are malware-free. OCR for scanned PDFs is not included.
+- **Multi-Tab Refresh:** Simultaneous refresh expiry across multiple open tabs can intentionally trigger replay-family revocation (fail-closed security).
+- **Outstanding Release Verification:** Live Render HTTPS cookie/header verification and live 512 MB container RSS observation should be verified after deploying the updated branch.
 
-- **Zero External AI / API Keys:** Runs 100% locally via `server/utils/resumeAnalyzerEngine.js` (`rule-based-1.0.0`, `weighted-v1`) using a versioned static skill dictionary (`server/utils/skillDictionary.js`). **Resume text and job descriptions never leave CareerTrack.**
-- **Important Disclaimer:** Built-in analysis is deterministic **rule-based matching — NOT generative AI**. Scores are estimated alignment indicators only, **not** official ATS scores, hiring probabilities, or interview guarantees. Skills marked "Not found" simply were not detected in extracted text.
-- **Base Scoring Weights (100% total; redistributed across assessable components):**
-  - Required skill coverage: **40%**
-  - Preferred skill coverage: **15%**
-  - Relevant unique keyword coverage (top 30 terms; frequency ignored to resist keyword stuffing): **20%**
-  - Explicit experience alignment (conservative — never guessed from ambiguous dates): **15%**
-  - Education & certification evidence: **10%**
-- **Boundary-Aware Matching:** Static ReDoS-safe patterns distinguish `Java` vs. `JavaScript`, `SQL` vs. `NoSQL`, `Go`/`Golang` vs. English `"go"`, `C` vs. arbitrary letters, and `React` vs. `"reactive"`.
-- **Quotas & Privacy:** Max **30 saved analyses per user** (atomic `AnalysisQuota`, no silent deletion) and **10 requests / 15 min per user**. Identical `(owner, resumeFileHash, inputHash, engineVersion, scoringVersion)` deduplicates automatically. Advisory resume quality checks evaluate plain-text cues separately from the match score without exposing email/phone values.
-- **Pluggable Future LLM Interface:** Controllers invoke `defaultAnalysisProvider.analyze(input)` so an optional external AI provider can be added later with explicit user opt-in without rewriting controllers or UI.
+---
 
-## Analytics Metrics, Definitions & Limitations
+## AI-Assisted Development Experience
 
-All analytics calculations use **UTC** date boundaries and **`effectiveDate = appliedDate ?? createdAt`**:
-- **Total Submitted:** `Applied + Assessment + Interview + Offer + Rejected + Withdrawn` *(excludes `Saved`)*
-- **Current Active:** `Applied + Assessment + Interview`
-- **Outcome Denominator:** `Applied + Assessment + Interview + Offer + Rejected` *(excludes `Saved` and `Withdrawn`)*
-- **Interview-Stage Rate:** `Interview / Outcome Denominator × 100` (`null` / `—` when `0`)
-- **Offer-Stage Rate:** `Offer / Outcome Denominator × 100` (`null` / `—` when `0`)
-- **Positive Outcome Rate:** `(Assessment + Interview + Offer) / Outcome Denominator × 100` *(renamed from Response Rate; backward-compatible `responseRate` key kept on `/stats`)*
-- **Weekly Goal & Trends:** Uses ISO weeks **Monday `00:00Z` – Sunday `23:59Z`**. Default goal is `10` applications/week, customizable per user (`1–100`).
-- **Known Limitation:** `JobApplication` stores only each record's **current** `status` — not historical status-transition timestamps or whether a rejection came from an employer response. Metrics therefore reflect current-stage snapshots, not historical funnel conversion rates or exact employer response rates.
+CareerTrack was developed using **two distinct AI-assisted workflows** that are documented separately here for transparency:
 
-## Reports, CSV Exports & Printable Progress View
+- **Antigravity-Assisted Development (Build & Implementation):** Used step by step across Phases 1–3 to scaffold and implement the backend architecture, Mongoose models, auth/CSRF middleware, Kanban/Interviews/Reminders/Resumes/Analyzer/Reports modules, Tailwind v4 design system, dark/light/system theme support, isolated `MongoMemoryReplSet` test suites, and documentation — with iterative lint, build, and automated test execution at each milestone.
+- **CodeZero Activities (4 Targeted Reviews & Fixes):**
+  *(Supporting evidence: [docs/Code0-Evidence.pdf](docs/Code0-Evidence.pdf))*
 
-- **Workspace Route (`/reports`):** Combines date-range analytics summaries, application activity chart, status distribution, interview outcome summary, live reminder/follow-up summary, resume usage table, saved match analyzer summary, CSV download controls, and a **Print / Save as PDF** button (uses the browser's native print dialog — no heavyweight server-side PDF service). Print-specific `@media print` CSS hides sidebar, top bar, and interactive buttons while supporting A4 and Letter layouts.
-- **Reusable `ExportModal`:** Accessible from `/reports`, `/applications`, `/interviews`, `/reminders`, `/resumes`, `/analyzer`, and `/analytics`. Supports dataset selection, date ranges, **Export Filtered Results (all matching pages)** vs. **Export All**, column selection (`Select all` / `Clear`), timestamp format (`ISO 8601 UTC` or local timezone), UTF-8 BOM toggle (Excel compatibility), live exact preview counts, and explicit opt-in for sensitive optional text columns (private notes, contact info, meeting URLs, full job descriptions).
-- **CSV Generation & Formula Injection Protection (`server/utils/csvGenerator.js`):**
-  - Strictly RFC 4180-compatible (escapes commas, double quotes, and multiline values with CRLF row endings).
-  - UTF-8 encoded with optional BOM (`EF BB BF`) for Excel.
-  - **Spreadsheet Formula Injection Defense:** Any string cell starting with `=`, `+`, `-`, `@`, `|`, `%` (including after leading whitespace, BOM, or hidden zero-width characters) or starting with an ASCII control character (`\t`, `\r`, `\n`, `< 0x20`) is prefixed with a single quote (`'`). Genuine finite numbers remain numeric literals. Note that this safety prefix may visibly prepend `'` in certain text fields when opened in spreadsheet tools.
-  - Filenames and `Content-Disposition` headers are sanitized to prevent traversal and CR/LF header injection (`attachment; filename=...; filename*=UTF-8''...`).
-- **Export Resource Limits (Render 512 MB Friendly):**
-  - Max **5,000 rows** per CSV export (cursor-batched, never silently truncated — returns `413` if exceeded).
-  - Max **10 MB** generated export payload (enforced incrementally while buffering — returns `413` if exceeded).
-  - Max **3 concurrent exports** globally (`503` when saturated; resources released on client disconnect).
-  - Rate limits: **10 CSV exports / 15 min** per user; **3 personal data JSON exports / 15 min** per user.
-- **Personal Data JSON Export (`Settings → Data & Privacy`):** Requires **current-password confirmation** and CSRF token. Returns a versioned JSON archive (`exportVersion: "1.0.0"`) with explicit `included`/`excluded` manifests. Strictly excludes password hashes, raw/hashed refresh tokens, JWT secrets, auth internals, binary resume files, and full extracted resume text. *(This is a convenience export, not a complete database backup.)*
-- **Known Limitations:** Automated browser visual checks and live Render HTTPS production verification remain deferred to Step 3.11 / pre-release.
+  1. **Architecture exploration:** Mapped repository structure, frontend/backend data flow, and modular boundaries across routes, controllers, models, and services, highlighting targeted architectural improvements. *Outcome:* Confirmed clean separation of concerns and informed documentation of the system architecture and data flow.
+  2. **Security review:** Audited authentication cookie settings, JWT/refresh-session lifecycle, CSRF double-submit verification, and strict per-user `owner` data isolation across API endpoints. *Outcome:* Verified core security boundaries matched the documented design without weakening protections.
+  3. **Database integrity review:** Reviewed MongoDB transaction boundaries, optimistic concurrency guards, cascading deletion behavior, and owner-scoped indexing across the 12 collections. *Outcome:* Reinforced confidence in transactional consistency, quota safety, and index coverage (matching the pre-fix 61/61 backend suite).
+  4. **Debugging (Applications table dark-mode styling):** Investigated and fixed dark-mode styling defects in [client/src/components/ApplicationsTable.jsx](client/src/components/ApplicationsTable.jsx) (container, header, divider, and hover dark variants), [client/src/constants/applications.js](client/src/constants/applications.js) (dark variants for `WORK_MODE_BADGE_STYLES`), and [client/src/index.css](client/src/index.css) (`html.dark .bg-slate-50\/75` surface token override). *Verification & outcome:* Frontend lint passed (`0` warnings, `0` errors across `100` files) and production build passed (`2.34s`) after the UI fix. The backend test suite (`61/61` across `23` suites) was executed **before** this UI-only fix and was not claimed as re-run afterward.
 
-## Appearance, Dark Mode & UI Polish
+> **Verification Note:** Automated test results reported above reflect actual command outputs captured during development. The **Applications table** was visually checked in **Dark** and **Light** modes after the styling fix. **System mode**, full manual regression testing across all routes/viewports, and independent third-party penetration testing remain unverified and are not claimed.
 
-- **Three Appearance Modes:** Supports **Light**, **Dark**, and **System** (`prefers-color-scheme`) via `client/src/context/ThemeContext.jsx`, accessible from the header `ThemeSwitcher` (and mobile drawer), authentication pages, and **Settings → Appearance** preview cards.
-- **CSP-Compatible Initialization:** Uses an external same-origin script ([client/public/theme-init.js](client/public/theme-init.js)) loaded before React renders so pages avoid theme flashing without weakening Helmet's strict `script-src 'self'` policy. Only the non-sensitive key `ct-appearance` (`light | dark | system`) is stored in `localStorage`.
-- **Account Persistence & Precedence:** Stored as `User.appearance` (default `"system"` for existing accounts) via `GET`/`PATCH /api/auth/preferences` (CSRF-protected and strictly validated). On login or account switch, the saved account preference takes precedence over local browser storage to prevent cross-account theme leakage. Changes sync across tabs via `storage` events and revert cleanly if a preference save fails.
-- **Design System & Accessibility:** Centralized semantic CSS custom properties (`:root` / `html.dark`) in `client/src/index.css` using Tailwind CSS v4 `@custom-variant dark`, Recharts theme tokens (`useChartTheme`), original CareerTrack SVG logo/favicon, `ErrorBoundary`, polished `NotFoundPage`, dynamic per-route browser titles, and full `@media (prefers-reduced-motion: reduce)` support. Printable reports always force crisp light print colors regardless of selected theme.
-- **Known Limitations:** Automated browser screenshot capture is unavailable in this environment; interactive visual QA across 320px–1920px viewports is scheduled for Step 3.11.
+---
 
 ## Production Deployment (Render Single Service)
 
-CareerTrack is configured to run as a **single Node.js web service** where Express serves both `/api/*` and the compiled React frontend (`client/dist`) from the same HTTPS origin.
-
-### Recommended Render Settings
-
 | Setting | Value |
 |---|---|
-| **Runtime** | Node.js `>= 20` (developed on `v24.18.0`) |
-| **Root Directory** | `.` *(repository root — leave blank on Render)* |
+| **Runtime** | Node.js `>= 20` |
+| **Root Directory** | `.` *(repository root)* |
 | **Build Command** | `npm run build` |
 | **Start Command** | `npm start` |
 | **Health Check Path** | `/api/health` |
 
-### Required Environment Variables (Names Only)
-
-Set these in the Render dashboard (**never** commit real values):
-
-| Name | Recommended Production Setting |
-|---|---|
-| `NODE_ENV` | `production` |
-| `MONGO_URI` | Your MongoDB Atlas connection string targeting `/careertrack` |
-| `JWT_SECRET` | Strong random secret (≥ 32 chars) |
-| `CLIENT_URL` | Your exact HTTPS service URL (e.g., `https://<service>.onrender.com`) |
-| `ACCESS_TOKEN_EXPIRES_IN` | `15m` |
-| `REFRESH_TOKEN_DAYS` | `7` |
-| `TRUST_PROXY` | `1` *(single Render reverse proxy)* |
-
-- **Frontend `VITE_API_URL`:** Leave **unset** in single-service deployment so frontend calls use relative `/api` URLs on the same HTTPS origin.
-- **Cookies:** `NODE_ENV=production` automatically enables the `Secure` flag on `ct_access`, `ct_refresh`, and `ct_csrf` cookies.
-- **MongoDB Atlas Network Access:** Whitelist your Render outbound IP addresses (static outbound IPs if available). If using `0.0.0.0/0` temporarily for dynamic IPs, ensure strong unique database credentials with least-privilege permissions.
-
-## Roadmap
-
-- Application analytics charts and CSV export
-- Email verification & password reset flows
-- Production deployment checklist & CI workflow
+Set `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, `ACCESS_TOKEN_EXPIRES_IN=15m`, `REFRESH_TOKEN_DAYS=7`, and `TRUST_PROXY=1` in the Render dashboard. Leave `VITE_API_URL` unset.

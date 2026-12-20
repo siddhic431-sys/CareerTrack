@@ -108,6 +108,10 @@ html.dark .bg-slate-50\/40 {
   background-color: var(--ct-bg) !important;
 }
 
+html.dark .bg-slate-50\/75 {
+  background-color: var(--ct-surface-elevated) !important;
+}
+
 html.dark .bg-slate-100,
 html.dark .bg-slate-100\/80 {
   background-color: var(--ct-surface-elevated) !important;

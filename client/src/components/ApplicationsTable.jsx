@@ -53,7 +53,7 @@ export function ApplicationsTable({
       : 0
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xs">
+    <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xs dark:border-slate-700 dark:bg-slate-900">
       {loading ? (
         <TableSkeleton rows={5} />
       ) : applications.length === 0 ? (
@@ -77,7 +77,7 @@ export function ApplicationsTable({
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[760px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/75 text-xs font-medium tracking-wide text-slate-500 uppercase">
+                <tr className="border-b border-slate-100 bg-slate-50/75 text-xs font-medium tracking-wide text-slate-500 uppercase dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                   <th className="px-5 py-3">Company &amp; Role</th>
                   <th className="px-4 py-3">Location</th>
                   <th className="px-4 py-3">Mode</th>
@@ -87,9 +87,9 @@ export function ApplicationsTable({
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
                 {applications.map((app) => (
-                  <tr key={app._id} className="transition-colors hover:bg-slate-50/70">
+                  <tr key={app._id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/70">
                     <td className="max-w-[260px] px-5 py-3.5">
                       <button
                         type="button"

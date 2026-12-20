@@ -53,9 +53,12 @@ export const STATUS_BADGE_STYLES = Object.freeze({
 })
 
 export const WORK_MODE_BADGE_STYLES = Object.freeze({
-  Remote: 'bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-200',
-  Hybrid: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200',
-  Onsite: 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200',
+  Remote:
+    'bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:ring-teal-800',
+  Hybrid:
+    'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:ring-sky-800',
+  Onsite:
+    'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-600',
 })
 
 export const getStatusBadgeStyle = (status) =>
