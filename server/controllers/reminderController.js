@@ -545,11 +545,11 @@ const transitionReminderLifecycle = async (req, res) => {
   const now = new Date();
   let setFields;
   if (req.lifecycleAction === "complete") {
-    setFields = { status: "Completed", completedAt: now, dismissedAt: null, snoozedUntil: null };
+    setFields = { status: "Completed", completedAt: now, dismissedAt: null, autoDismissed: false, snoozedUntil: null };
   } else if (req.lifecycleAction === "dismiss") {
-    setFields = { status: "Dismissed", dismissedAt: now, snoozedUntil: null };
+    setFields = { status: "Dismissed", dismissedAt: now, autoDismissed: false, snoozedUntil: null };
   } else {
-    setFields = { status: "Pending", completedAt: null, dismissedAt: null, snoozedUntil: null };
+    setFields = { status: "Pending", completedAt: null, dismissedAt: null, autoDismissed: false, snoozedUntil: null };
   }
 
   const updated = await Reminder.findOneAndUpdate(

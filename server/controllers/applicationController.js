@@ -187,6 +187,51 @@ const getApplications = async (req, res) => {
  * Returns aggregated dashboard statistics, 30-day activity series, upcoming follow-ups,
  * and accurate response rate scoped strictly to the authenticated user.
  */
+const excludeSettledFollowUpStages = (ownerObjectId) => [
+  {
+    $addFields: {
+      followUpDateKey: {
+        $cond: [
+          { $eq: [{ $type: "$nextFollowUpDate" }, "date"] },
+          {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: "$nextFollowUpDate",
+              timezone: "UTC",
+            },
+          },
+          null,
+        ],
+      },
+    },
+  },
+  {
+    $lookup: {
+      from: "reminders",
+      let: { appId: "$_id", dateKey: "$followUpDateKey" },
+      pipeline: [
+        {
+          $match: {
+            $expr: {
+              $and: [
+                { $eq: ["$owner", ownerObjectId] },
+                { $eq: ["$application", "$$appId"] },
+                { $eq: ["$source", "application_followup"] },
+                { $in: ["$status", ["Completed", "Dismissed"]] },
+                { $eq: ["$sourceDateKey", "$$dateKey"] },
+              ],
+            },
+          },
+        },
+        { $limit: 1 },
+        { $project: { _id: 1 } },
+      ],
+      as: "_settledFollowUp",
+    },
+  },
+  { $match: { _settledFollowUp: { $size: 0 } } },
+];
+
 const getApplicationStats = async (req, res) => {
   const now = new Date();
   const startOfToday = new Date(now);
@@ -215,6 +260,7 @@ const getApplicationStats = async (req, res) => {
               status: { $nin: ["Rejected", "Withdrawn", "Offer"] },
             },
           },
+          ...excludeSettledFollowUpStages(ownerObjectId),
           { $count: "count" },
         ],
         upcomingFollowUpsList: [
@@ -224,6 +270,7 @@ const getApplicationStats = async (req, res) => {
               status: { $nin: ["Rejected", "Withdrawn", "Offer"] },
             },
           },
+          ...excludeSettledFollowUpStages(ownerObjectId),
           { $sort: { nextFollowUpDate: 1, _id: 1 } },
           { $limit: 5 },
           {
@@ -483,10 +530,12 @@ const getApplicationAnalytics = async (req, res) => {
         ],
         overdueCount: [
           { $match: { ...activeFollowUpMatch, nextFollowUpDate: { $lt: startOfToday } } },
+          ...excludeSettledFollowUpStages(ownerObjectId),
           { $count: "count" },
         ],
         overdueItems: [
           { $match: { ...activeFollowUpMatch, nextFollowUpDate: { $lt: startOfToday } } },
+          ...excludeSettledFollowUpStages(ownerObjectId),
           { $sort: { nextFollowUpDate: 1, _id: 1 } },
           { $limit: 10 },
           { $project: followUpProject },
@@ -498,6 +547,7 @@ const getApplicationAnalytics = async (req, res) => {
               nextFollowUpDate: { $gte: startOfToday, $lt: startOfTomorrow },
             },
           },
+          ...excludeSettledFollowUpStages(ownerObjectId),
           { $count: "count" },
         ],
         dueTodayItems: [
@@ -507,16 +557,19 @@ const getApplicationAnalytics = async (req, res) => {
               nextFollowUpDate: { $gte: startOfToday, $lt: startOfTomorrow },
             },
           },
+          ...excludeSettledFollowUpStages(ownerObjectId),
           { $sort: { nextFollowUpDate: 1, _id: 1 } },
           { $limit: 10 },
           { $project: followUpProject },
         ],
         upcomingCount: [
           { $match: { ...activeFollowUpMatch, nextFollowUpDate: { $gte: startOfTomorrow } } },
+          ...excludeSettledFollowUpStages(ownerObjectId),
           { $count: "count" },
         ],
         upcomingItems: [
           { $match: { ...activeFollowUpMatch, nextFollowUpDate: { $gte: startOfTomorrow } } },
+          ...excludeSettledFollowUpStages(ownerObjectId),
           { $sort: { nextFollowUpDate: 1, _id: 1 } },
           { $limit: 10 },
           { $project: followUpProject },

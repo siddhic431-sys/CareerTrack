@@ -147,6 +147,8 @@ const computeSnoozeUntil = ({ preset, customDate, customTime, timezone, now = ne
 
 /**
  * Computes canonical UTC reminder timestamp (09:00 UTC) for date-only JobApplication.nextFollowUpDate.
+ * 09:00 UTC intentionally preserves the same calendar date across timezones UTC-9 through UTC+14
+ * (e.g., 04:00/05:00 in America/New_York and 14:30 in Asia/Kolkata).
  */
 const getFollowUpDueAtUtc = (nextFollowUpDate) => {
   const dateKey = new Date(nextFollowUpDate).toISOString().slice(0, 10);
@@ -179,6 +181,7 @@ const syncApplicationFollowUpReminder = async (application, session = null) => {
     if (existing && existing.status === "Pending") {
       existing.status = "Dismissed";
       existing.dismissedAt = new Date();
+      existing.autoDismissed = true;
       existing.snoozedUntil = null;
       existing.version = (existing.version || 0) + 1;
       await existing.save(opts);
@@ -228,7 +231,21 @@ const syncApplicationFollowUpReminder = async (application, session = null) => {
     existing.status = "Pending";
     existing.completedAt = null;
     existing.dismissedAt = null;
+    existing.autoDismissed = false;
     existing.snoozedUntil = null;
+    existing.version = (existing.version || 0) + 1;
+    await existing.save(opts);
+    return existing;
+  }
+
+  // Application reopened after closure: restore auto-dismissed reminder (preserve manual dismissals!)
+  if (existing.status === "Dismissed" && existing.autoDismissed) {
+    existing.title = title;
+    existing.description = description;
+    existing.priority = application.status === "Interview" ? "High" : existing.priority;
+    existing.status = "Pending";
+    existing.dismissedAt = null;
+    existing.autoDismissed = false;
     existing.version = (existing.version || 0) + 1;
     await existing.save(opts);
     return existing;
@@ -269,6 +286,7 @@ const upsertInterviewAutoReminder = async ({
     if (existing && existing.status === "Pending") {
       existing.status = "Dismissed";
       existing.dismissedAt = now;
+      existing.autoDismissed = true;
       existing.snoozedUntil = null;
       existing.version = (existing.version || 0) + 1;
       await existing.save(opts);
@@ -281,6 +299,7 @@ const upsertInterviewAutoReminder = async ({
     if (existing && existing.status === "Pending" && existing.sourceDateKey !== sourceDateKey) {
       existing.status = "Dismissed";
       existing.dismissedAt = now;
+      existing.autoDismissed = true;
       existing.snoozedUntil = null;
       existing.version = (existing.version || 0) + 1;
       await existing.save(opts);
@@ -323,7 +342,14 @@ const upsertInterviewAutoReminder = async ({
     existing.status = "Pending";
     existing.completedAt = null;
     existing.dismissedAt = null;
+    existing.autoDismissed = false;
     existing.snoozedUntil = null;
+    existing.version = (existing.version || 0) + 1;
+    await existing.save(opts);
+  } else if (existing.status === "Dismissed" && existing.autoDismissed) {
+    existing.status = "Pending";
+    existing.dismissedAt = null;
+    existing.autoDismissed = false;
     existing.version = (existing.version || 0) + 1;
     await existing.save(opts);
   }
@@ -371,15 +397,18 @@ const syncInterviewReminders = async (interview, appSummary = null, session = nu
 
 /**
  * Idempotently generates persistent in-app Notification records for due Pending reminders
- * and applies the 90-day notification retention policy. Safe under concurrent requests.
+ * within the 90-day retention window (preventing expired notifications from being repeatedly
+ * recreated as unread) and prunes notifications older than 90 days. Safe under concurrency.
  */
 const reconcileDueNotificationsForUser = async (ownerId, now = new Date()) => {
+  const cutoff = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * DAY_MS);
+
   const dueReminders = await Reminder.find({
     owner: ownerId,
     status: "Pending",
     $or: [
-      { snoozedUntil: null, dueAt: { $lte: now } },
-      { snoozedUntil: { $lte: now } },
+      { snoozedUntil: null, dueAt: { $gte: cutoff, $lte: now } },
+      { snoozedUntil: { $gte: cutoff, $lte: now } },
     ],
   })
     .select("_id owner application interview title priority dueAt snoozedUntil")
@@ -424,7 +453,6 @@ const reconcileDueNotificationsForUser = async (ownerId, now = new Date()) => {
   }
 
   // Apply 90-day retention cleanup
-  const cutoff = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * DAY_MS);
   const pruned = await Notification.deleteMany({
     owner: ownerId,
     occurredAt: { $lt: cutoff },

@@ -104,6 +104,10 @@ const reminderSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    autoDismissed: {
+      type: Boolean,
+      default: false,
+    },
     snoozedUntil: {
       type: Date,
       default: null,

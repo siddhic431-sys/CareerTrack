@@ -195,13 +195,14 @@ describe(
       });
       createdUserIds.push(regB.json.data.user.id);
 
-      // 1. Standalone reminder (past due so it generates a notification & appears Overdue)
+      // 1. Standalone reminder (2 days ago — within 90-day retention window)
+      const twoDaysAgoKey = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
       const pastRem = await req(jarA, "POST", "/api/reminders", {
         body: {
           title: "Send portfolio link",
           type: "Recruiter Follow-up",
           priority: "High",
-          date: "2020-05-01",
+          date: twoDaysAgoKey,
           time: "09:00",
           timezone: "Asia/Kolkata",
         },
@@ -308,24 +309,36 @@ describe(
       const followUpRem = appRems.json.data[0];
       assert.equal(followUpRem.source, "application_followup");
 
-      // Completing follow-up reminder does NOT mutate JobApplication.nextFollowUpDate
+      // Completing follow-up reminder does NOT mutate JobApplication.nextFollowUpDate,
+      // AND excludes that settled follow-up from Dashboard & Analytics counts
+      const statsBefore = await req(jarA, "GET", "/api/applications/stats");
+      assert.equal(statsBefore.json.data.upcomingFollowUps, 1);
+
       await req(jarA, "PATCH", `/api/reminders/${followUpRem._id}/complete`, {
         body: { action: "complete", expectedVersion: followUpRem.version },
       });
       const appAfterComplete = await req(jarA, "GET", `/api/applications/${appId}`);
       assert.ok(appAfterComplete.json.data.nextFollowUpDate);
 
+      const statsAfter = await req(jarA, "GET", "/api/applications/stats");
+      assert.equal(statsAfter.json.data.upcomingFollowUps, 0);
+      const analyticsAfter = await req(jarA, "GET", "/api/applications/analytics");
+      assert.equal(analyticsAfter.json.data.followUps.upcomingCount, 0);
+
       // Reconciling again preserves user's completion (same sourceDateKey)
       await req(jarA, "POST", "/api/reminders/reconcile");
       assert.equal((await req(jarA, "GET", `/api/reminders/${followUpRem._id}`)).json.data.status, "Completed");
 
-      // Changing nextFollowUpDate reopens & updates reminder
+      // Changing nextFollowUpDate reopens & updates reminder AND restores Dashboard count
       await req(jarA, "PATCH", `/api/applications/${appId}`, {
         body: { nextFollowUpDate: "2028-06-20" },
       });
       const updatedFollowUp = (await req(jarA, "GET", `/api/reminders/${followUpRem._id}`)).json.data;
       assert.equal(updatedFollowUp.status, "Pending");
       assert.equal(updatedFollowUp.sourceDateKey, "2028-06-20");
+      assert.equal(updatedFollowUp.dueAt, "2028-06-20T09:00:00.000Z"); // 09:00 UTC date-only convention
+      const statsRestored = await req(jarA, "GET", "/api/applications/stats");
+      assert.equal(statsRestored.json.data.upcomingFollowUps, 1);
 
       // Closing application (Rejected) dismisses pending auto-reminder
       await req(jarA, "PATCH", `/api/applications/${appId}/status`, {
@@ -410,6 +423,54 @@ describe(
       const summary = await req(jarA, "GET", "/api/reminders/summary?tz=Asia/Kolkata");
       assert.equal(summary.status, 200);
       assert.equal(summary.json.data.counts.overdue, 1);
+
+      // 4. 90-day retention: reminder older than 90 days stays Overdue in summary,
+      // but reconciliation does NOT repeatedly recreate an expired notification
+      const oldRem = await req(jarA, "POST", "/api/reminders", {
+        body: {
+          title: "Ancient overdue task",
+          type: "Custom",
+          priority: "Low",
+          date: "2020-05-01",
+          time: "09:00",
+          timezone: "UTC",
+        },
+      });
+      const oldRemId = oldRem.json.data._id;
+      await req(jarA, "POST", "/api/notifications/reconcile");
+      await req(jarA, "POST", "/api/notifications/reconcile");
+      assert.equal(
+        await mongoose.connection.collection("notifications").countDocuments({
+          reminder: new mongoose.Types.ObjectId(oldRemId),
+        }),
+        0,
+        "Expired (>90d) reminders must not recreate pruned notifications"
+      );
+      const summaryWithOld = await req(jarA, "GET", "/api/reminders/summary?tz=UTC");
+      assert.equal(summaryWithOld.json.data.counts.overdue, 2);
+
+      // 5. Legacy application concurrent backfill creates exactly ONE reminder
+      const legacyInsert = await mongoose.connection.collection("job_applications").insertOne({
+        owner: new mongoose.Types.ObjectId(regA.json.data.user.id),
+        company: "LegacyFollowCo",
+        role: "Backend Dev",
+        status: "Applied",
+        workMode: "Remote",
+        nextFollowUpDate: new Date("2028-08-01T00:00:00.000Z"),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await Promise.all([
+        req(jarA, "POST", "/api/reminders/reconcile"),
+        req(jarA, "POST", "/api/reminders/reconcile"),
+      ]);
+      assert.equal(
+        await mongoose.connection.collection("reminders").countDocuments({
+          application: legacyInsert.insertedId,
+        }),
+        1,
+        "Concurrent legacy backfill must produce exactly one reminder"
+      );
 
       // Deleting standalone reminder removes its notification too
       await req(jarA, "DELETE", `/api/reminders/${remId}`);
