@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, LogOut, Menu, Plus, Settings, User } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { NotificationBell } from './reminders/NotificationBell'
 
-export function Header({ title, user, onLogout, onAddClick, onOpenMobileMenu }) {
+export function Header({
+  title,
+  user,
+  onLogout,
+  onAddClick,
+  onOpenMobileMenu,
+  notificationRefreshTick = 0,
+}) {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef(null)
 
@@ -44,6 +52,8 @@ export function Header({ title, user, onLogout, onAddClick, onOpenMobileMenu }) 
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+          <NotificationBell refreshSignal={notificationRefreshTick} />
+
           <button
             type="button"
             onClick={onAddClick}

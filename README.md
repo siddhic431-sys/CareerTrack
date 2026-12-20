@@ -151,6 +151,7 @@ npm run dev
 | `/applications` | Protected | Dedicated search, filter, sort, pagination & full CRUD management |
 | `/kanban` | Protected | Drag-and-drop Kanban board with keyboard/menu movement & per-column loading |
 | `/interviews` | Protected | Timezone-aware Interview Calendar (Month, Week, Agenda), scheduling & upcoming panel |
+| `/reminders` | Protected | Reminders & Follow-ups management, smart suggestions & notification center |
 | `/analytics` | Protected | Advanced analytics, date filters, weekly goal, insights & follow-up overview |
 | `/settings` | Protected | Account security & live backend connection status |
 | `*` | Redirect | Unknown routes redirect cleanly to `/dashboard` or `/login` |
@@ -202,7 +203,20 @@ Protected endpoints authenticate via the **`ct_access` HttpOnly cookie** (sent a
 | `POST` | `/api/interviews` | Schedule an interview for an owned application (CSRF required; non-blocking overlap warnings) |
 | `GET` | `/api/interviews/:id` | Fetch a single owned interview (`404` if missing or owned by another user) |
 | `PATCH` | `/api/interviews/:id` | Edit/reschedule/cancel/complete/record outcome with optimistic concurrency (`expectedVersion`) |
-| `DELETE` | `/api/interviews/:id` | Delete an owned interview (preserves the associated job application) |
+| `DELETE` | `/api/interviews/:id` | Delete an owned interview (transactionally removes its reminders & notifications; preserves app) |
+| `GET` | `/api/reminders` | List owned reminders with derived states, search, filters, sorting & bounded pagination |
+| `GET` | `/api/reminders/summary` | Global counts (`overdue`, `dueToday`, `upcoming`, `snoozed`, `completed`), next task & smart suggestions |
+| `POST` | `/api/reminders` | Create standalone or linked reminder (verifies ownership & app/interview consistency; CSRF required) |
+| `POST` | `/api/reminders/reconcile` | Explicit idempotent backfill for legacy applications & scheduled interviews |
+| `GET` | `/api/reminders/:id` | Fetch single owned reminder |
+| `PATCH` | `/api/reminders/:id` | Edit allowlisted fields (mandatory `expectedVersion` → `409` on conflict) |
+| `PATCH` | `/api/reminders/:id/complete` | Complete, dismiss, or reopen (`action`, mandatory `expectedVersion`) |
+| `PATCH` | `/api/reminders/:id/snooze` | Snooze (`15m`, `1h`, `tomorrow`, `1w`, `custom`; preserves original `dueAt`) |
+| `DELETE` | `/api/reminders/:id` | Delete owned reminder and its notifications (preserves linked app/interview) |
+| `GET` | `/api/notifications` | Bounded recent notifications + unread count (no hidden writes) |
+| `POST` | `/api/notifications/reconcile` | Idempotent generation of due in-app notifications + 90-day retention pruning |
+| `PATCH` | `/api/notifications/:id/read` | Mark single notification read (persistent) |
+| `PATCH` | `/api/notifications/read-all` | Mark all notifications read |
 
 Responses follow a consistent envelope:
 - Success: `{ success: true, message?, data, pagination? }`
@@ -234,6 +248,17 @@ Responses follow a consistent envelope:
 - **Timezone & DST Safety:** All timestamps are persisted in **UTC** alongside the selected **IANA timezone** (`Asia/Kolkata`, `America/New_York`, etc.). Conversion uses native `Intl.DateTimeFormat` (`server/utils/timezone.js`, zero external calendar libraries) to reject nonexistent spring-forward DST times and handle ambiguous fall-back DST times safely. The display timezone defaults to the browser's detected timezone and stays consistent across calendar, agenda, detail modal, and dashboard cards.
 - **Security & Non-Destructive Behavior:** Meeting links allow only safe `http://` and `https://` schemes and are never fetched by the server. Overlapping scheduled interviews emit non-blocking `OVERLAP` warnings. Cancelling preserves the record; deleting an interview preserves its application; deleting an application transactionally deletes its associated `status_history` and `interviews`.
 - **Known Limitations:** Calendar sync (Google/Outlook), email/SMS reminders, and recurring interviews are not yet implemented. Live end-to-end Atlas verification requires your current public IP to be allowed in MongoDB Atlas → Network Access.
+
+## Reminders, Follow-ups & In-App Notifications
+
+- **Lifecycle vs. Derived States:** `Reminder` persists only `Pending`, `Completed`, and `Dismissed`. Display states (`Overdue`, `Due Today`, `Upcoming`, `Snoozed`) are derived at read time from `effectiveDueAt` (`snoozedUntil` when snoozed, else original `dueAt`) in the user's selected IANA timezone (`server/utils/reminders.js`).
+- **Snooze Rules:** Supports `15m`, `1h`, `tomorrow` (**09:00 local time** in the user's display timezone, DST-safe), `1w`, and `custom`. Snoozing preserves the original `dueAt`.
+- **Single Source of Truth & Auto-Reminders:**
+  - **Application follow-ups:** `JobApplication.nextFollowUpDate` is the sole source of truth (`deduplicationKey: app-followup:<id>`, due at `09:00 UTC`). Changing the date updates & reopens the reminder; closing (`Offer`, `Rejected`, `Withdrawn`) dismisses pending auto-reminders; reopening restores them. Completing/dismissing a reminder intentionally does **not** mutate `nextFollowUpDate`, and unchanged source dates preserve user completion, dismissal, and snoozes.
+  - **Interview reminders:** Automatically creates `24h` prep (`iv-prep:<id>`) and `1h` reminder (`iv-rem:<id>`) for future `Scheduled` interviews (elapsed offsets are skipped). Rescheduling updates/reopens; completing/cancelling dismisses pending reminders.
+- **Transactional Cascade Deletion:** Deleting an application atomically deletes its `StatusHistory`, `Interview`s, `Reminder`s, and `Notification`s. Deleting an interview atomically deletes its `Reminder`s and `Notification`s while preserving the application. Deleting a reminder atomically deletes its `Notification`s.
+- **In-App Notification Center:** Uses persistent `Notification` documents with unique `{ owner, deduplicationKey }` indexes to prevent duplicate notifications under concurrent reconciliation, plus a 90-day retention policy. The header bell runs `POST /api/notifications/reconcile` on load and every **2 minutes while the browser tab is visible** (pausing when hidden).
+- **In-App-Only Limitation:** Notifications are **in-app only** — email, SMS, Web Push, and service-worker delivery are not implemented. Missed due reminders are reconciled and displayed when you return to CareerTrack.
 
 ## Analytics Metrics, Definitions & Limitations
 

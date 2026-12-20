@@ -58,8 +58,7 @@ export function QuickActions({ onAddClick }) {
         <div className="flex items-start gap-2.5 rounded-xl bg-slate-50/80 p-3 text-xs text-slate-500 ring-1 ring-inset ring-slate-200/60">
           <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-500" aria-hidden="true" />
           <p>
-            <strong className="font-medium text-slate-700">Coming soon:</strong> Resume vault and
-            automated reminders.
+            <strong className="font-medium text-slate-700">Coming soon:</strong> Resume vault.
           </p>
         </div>
       </div>

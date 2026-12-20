@@ -3,12 +3,14 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { applicationsApi } from '../services/applications'
 import { interviewsApi } from '../services/interviews'
+import { remindersApi } from '../services/reminders'
 import { ApplicationDetailModal } from './ApplicationDetailModal'
 import { ApplicationFormModal } from './ApplicationFormModal'
 import { DeleteConfirmModal } from './DeleteConfirmModal'
 import { Header } from './Header'
 import { InterviewFormModal } from './interviews/InterviewFormModal'
 import { MobileNavigation } from './MobileNavigation'
+import { ReminderFormModal } from './reminders/ReminderFormModal'
 import { Sidebar } from './Sidebar'
 import { Toast } from './Toast'
 
@@ -17,6 +19,7 @@ const ROUTE_TITLES = {
   '/applications': 'Applications',
   '/kanban': 'Kanban Board',
   '/interviews': 'Interviews',
+  '/reminders': 'Reminders',
   '/analytics': 'Analytics',
   '/settings': 'Settings',
 }
@@ -30,9 +33,13 @@ export function AppLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0)
   const [interviewRefreshTick, setInterviewRefreshTick] = useState(0)
+  const [reminderRefreshTick, setReminderRefreshTick] = useState(0)
 
   // Shared Schedule Interview modal (triggered from ApplicationDetailModal)
   const [scheduleAppId, setScheduleAppId] = useState(null)
+
+  // Shared Add Reminder modal (triggered from ApplicationDetailModal / InterviewDetailModal)
+  const [reminderTarget, setReminderTarget] = useState(null)
 
   // Shared Add / Edit modal
   const [formOpen, setFormOpen] = useState(false)
@@ -66,6 +73,32 @@ export function AppLayout() {
     setInterviewRefreshTick((tick) => tick + 1)
   }, [])
 
+  const triggerReminderRefresh = useCallback(() => {
+    setReminderRefreshTick((tick) => tick + 1)
+  }, [])
+
+  const openAddReminderModal = useCallback(({ applicationId = '', interviewId = '' } = {}) => {
+    setReminderTarget({ applicationId, interviewId })
+  }, [])
+
+  const closeAddReminderModal = useCallback(() => {
+    setReminderTarget(null)
+  }, [])
+
+  const handleAddReminderSubmit = useCallback(
+    async (payload) => {
+      const res = await remindersApi.create(payload)
+      const pastWarn = res?.warnings?.some((w) => w.code === 'PAST_DUE')
+      showToast(
+        pastWarn ? 'Reminder created (scheduled in the past).' : 'Reminder created.',
+        pastWarn ? 'warning' : 'success',
+      )
+      setReminderTarget(null)
+      triggerReminderRefresh()
+    },
+    [showToast, triggerReminderRefresh],
+  )
+
   const openScheduleInterviewModal = useCallback((applicationId) => {
     if (!applicationId) return
     setScheduleAppId(applicationId)
@@ -87,8 +120,9 @@ export function AppLayout() {
       )
       setScheduleAppId(null)
       triggerInterviewRefresh()
+      triggerReminderRefresh()
     },
-    [showToast, triggerInterviewRefresh],
+    [showToast, triggerInterviewRefresh, triggerReminderRefresh],
   )
 
   const handleLogout = useCallback(async () => {
@@ -156,8 +190,9 @@ export function AppLayout() {
       setFormOpen(false)
       setEditingApp(null)
       triggerRefresh()
+      triggerReminderRefresh()
     },
-    [editingApp, showToast, triggerRefresh],
+    [editingApp, showToast, triggerRefresh, triggerReminderRefresh],
   )
 
   const openDetailModal = useCallback((app) => {
@@ -196,12 +231,13 @@ export function AppLayout() {
       showToast('Application deleted successfully.')
       triggerRefresh()
       triggerInterviewRefresh()
+      triggerReminderRefresh()
     } catch (error) {
       setDeleteError(error?.message || 'Unable to delete application. Please try again.')
     } finally {
       setDeleting(false)
     }
-  }, [deleteTarget, deleting, detailTargetId, showToast, triggerRefresh, triggerInterviewRefresh])
+  }, [deleteTarget, deleting, detailTargetId, showToast, triggerRefresh, triggerInterviewRefresh, triggerReminderRefresh])
 
   const pageTitle = ROUTE_TITLES[location.pathname] || 'Dashboard'
 
@@ -210,11 +246,14 @@ export function AppLayout() {
     triggerRefresh,
     interviewRefreshTick,
     triggerInterviewRefresh,
+    reminderRefreshTick,
+    triggerReminderRefresh,
     openAddModal,
     openEditModal,
     openDetailModal,
     openDeleteModal,
     openScheduleInterviewModal,
+    openAddReminderModal,
     showToast,
   }
 
@@ -253,6 +292,7 @@ export function AppLayout() {
           onLogout={handleLogout}
           onAddClick={openAddModal}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          notificationRefreshTick={reminderRefreshTick}
         />
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
@@ -276,7 +316,9 @@ export function AppLayout() {
         loading={detailLoading}
         error={detailError}
         interviewRefreshTick={interviewRefreshTick}
+        reminderRefreshTick={reminderRefreshTick}
         onScheduleInterview={openScheduleInterviewModal}
+        onAddReminder={(appId) => openAddReminderModal({ applicationId: appId })}
         onRetry={() => setDetailTick((t) => t + 1)}
         onClose={closeDetailModal}
         onEdit={openEditModal}
@@ -288,6 +330,15 @@ export function AppLayout() {
           defaultApplicationId={scheduleAppId}
           onClose={closeScheduleInterviewModal}
           onSubmit={handleScheduleInterviewSubmit}
+        />
+      )}
+
+      {reminderTarget && (
+        <ReminderFormModal
+          defaultApplicationId={reminderTarget.applicationId}
+          defaultInterviewId={reminderTarget.interviewId}
+          onClose={closeAddReminderModal}
+          onSubmit={handleAddReminderSubmit}
         />
       )}
 

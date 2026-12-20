@@ -1,6 +1,7 @@
 const { JobApplication } = require("../models/JobApplication");
 const { StatusHistory } = require("../models/StatusHistory");
 const { withTransaction } = require("./transaction");
+const { syncApplicationFollowUpReminder } = require("./reminders");
 
 /**
  * Records the initial status event when a brand new application is created.
@@ -65,6 +66,7 @@ const transitionApplicationAtomic = async ({
           { returnDocument: "after", runValidators: true, session }
         ).lean();
         if (!updatedFields) return { kind: "not_found" };
+        await syncApplicationFollowUpReminder(updatedFields, session);
         return { kind: "updated_without_transition", application: updatedFields };
       }
       return { kind: "unchanged", application: current };
@@ -139,6 +141,9 @@ const transitionApplicationAtomic = async ({
       ],
       { session }
     );
+
+    // Reconcile automatic follow-up reminder atomically (e.g., dismiss on close / reopen on restore)
+    await syncApplicationFollowUpReminder(updated, session);
 
     return { kind: "updated", application: updated, event: event.toObject() };
   });

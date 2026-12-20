@@ -65,7 +65,9 @@ describe(
     before(async () => {
       await mongoose.connect(process.env.MONGO_URI);
       const { StatusHistory } = require("../models/StatusHistory");
-      await StatusHistory.init();
+      const { Reminder } = require("../models/Reminder");
+      const { Notification } = require("../models/Notification");
+      await Promise.all([StatusHistory.init(), Reminder.init(), Notification.init()]);
       const { createApp } = require("../server");
       const app = createApp({ serveClient: false });
       await new Promise((resolve) => {
@@ -88,6 +90,8 @@ describe(
         });
       }
       if (userObjIds.length > 0) {
+        await mongoose.connection.collection("notifications").deleteMany({ owner: { $in: userObjIds } });
+        await mongoose.connection.collection("reminders").deleteMany({ owner: { $in: userObjIds } });
         await mongoose.connection.collection("status_history").deleteMany({
           owner: { $in: userObjIds },
         });

@@ -6,6 +6,8 @@ const {
 } = require("../models/JobApplication");
 const { StatusHistory } = require("../models/StatusHistory");
 const { Interview } = require("../models/Interview");
+const { Reminder } = require("../models/Reminder");
+const { Notification } = require("../models/Notification");
 const {
   DAY_MS,
   formatShortUtc,
@@ -22,6 +24,7 @@ const {
   transitionApplicationAtomic,
 } = require("../utils/statusHistory");
 const { withTransaction } = require("../utils/transaction");
+const { syncApplicationFollowUpReminder } = require("../utils/reminders");
 
 const ALLOWED_SORT_FIELDS = Object.freeze([
   "createdAt",
@@ -82,6 +85,7 @@ const createApplication = async (req, res) => {
       { session }
     );
     await recordInitialHistory(created, session);
+    await syncApplicationFollowUpReminder(created, session);
     return created;
   });
 
@@ -966,11 +970,17 @@ const updateApplication = async (req, res) => {
     });
   }
 
-  const updated = await JobApplication.findOneAndUpdate(
-    { _id: req.params.id, owner: req.user.id },
-    { $set: req.sanitizedBody },
-    { returnDocument: "after", runValidators: true }
-  ).lean();
+  const updated = await withTransaction(async (session) => {
+    const doc = await JobApplication.findOneAndUpdate(
+      { _id: req.params.id, owner: req.user.id },
+      { $set: req.sanitizedBody },
+      { returnDocument: "after", runValidators: true, session }
+    ).lean();
+
+    if (!doc) return null;
+    await syncApplicationFollowUpReminder(doc, session);
+    return doc;
+  });
 
   if (!updated) {
     throw createHttpError(404, "Job application not found");
@@ -996,6 +1006,29 @@ const deleteApplication = async (req, res) => {
 
     if (!removed) return null;
 
+    const interviews = await Interview.find(
+      { application: removed._id, owner: req.user.id },
+      { _id: 1 }
+    )
+      .session(session)
+      .lean();
+    const interviewIds = interviews.map((iv) => iv._id);
+
+    const reminderMatch =
+      interviewIds.length > 0
+        ? {
+            owner: req.user.id,
+            $or: [{ application: removed._id }, { interview: { $in: interviewIds } }],
+          }
+        : { owner: req.user.id, application: removed._id };
+
+    const reminders = await Reminder.find(reminderMatch, { _id: 1 }).session(session).lean();
+    const reminderIds = reminders.map((r) => r._id);
+
+    const notifOr = [{ application: removed._id }];
+    if (interviewIds.length > 0) notifOr.push({ interview: { $in: interviewIds } });
+    if (reminderIds.length > 0) notifOr.push({ reminder: { $in: reminderIds } });
+
     await StatusHistory.deleteMany(
       { application: removed._id, owner: req.user.id },
       { session }
@@ -1004,6 +1037,8 @@ const deleteApplication = async (req, res) => {
       { application: removed._id, owner: req.user.id },
       { session }
     );
+    await Reminder.deleteMany(reminderMatch, { session });
+    await Notification.deleteMany({ owner: req.user.id, $or: notifOr }, { session });
 
     return removed;
   });

@@ -82,6 +82,8 @@ describe(
       }
       if (createdUserIds.length > 0) {
         const ids = createdUserIds.map((id) => new mongoose.Types.ObjectId(id));
+        await mongoose.connection.collection("notifications").deleteMany({ owner: { $in: ids } });
+        await mongoose.connection.collection("reminders").deleteMany({ owner: { $in: ids } });
         await mongoose.connection.collection("status_history").deleteMany({ owner: { $in: ids } });
         await mongoose.connection.collection("refresh_sessions").deleteMany({ user: { $in: ids } });
         await mongoose.connection.collection("users").deleteMany({ _id: { $in: ids } });

@@ -1,11 +1,13 @@
-import { CalendarDays, Plus } from 'lucide-react'
+import { Bell, CalendarDays, Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   getInterviewOutcomeClass,
   getInterviewStatusStyle,
 } from '../constants/interviews'
+import { getPriorityStyle, getReminderStateBadgeClass } from '../constants/reminders'
 import { applicationsApi } from '../services/applications'
 import { interviewsApi } from '../services/interviews'
+import { remindersApi } from '../services/reminders'
 import { formatDate, formatDateTime, isSafeHttpUrl } from '../utils/format'
 import {
   formatInterviewDate,
@@ -40,7 +42,9 @@ export function ApplicationDetailModal({
   loading,
   error,
   interviewRefreshTick = 0,
+  reminderRefreshTick = 0,
   onScheduleInterview,
+  onAddReminder,
   onRetry,
   onClose,
   onEdit,
@@ -108,9 +112,40 @@ export function ApplicationDetailModal({
   const historyData = historyState.key === historyKey ? historyState.data : null
   const historyError = historyLoading ? '' : historyState.error
 
+  const remindersKey =
+    isOpen && application?._id ? `${application._id}|${reminderRefreshTick}` : null
+  const [remindersState, setRemindersState] = useState({ key: null, data: [], error: '' })
+
+  useEffect(() => {
+    if (!remindersKey || !application?._id) return undefined
+    const controller = new AbortController()
+    const currentKey = remindersKey
+
+    remindersApi
+      .list(
+        { application: application._id, tz: displayTimeZone, limit: 25 },
+        { signal: controller.signal },
+      )
+      .then((res) => setRemindersState({ key: currentKey, data: res.data || [], error: '' }))
+      .catch((err) => {
+        if (err?.name === 'AbortError' || err?.status === 401) return
+        setRemindersState({
+          key: currentKey,
+          data: [],
+          error: err?.message || 'Unable to load reminders for this application.',
+        })
+      })
+
+    return () => controller.abort()
+  }, [remindersKey, application?._id, displayTimeZone])
+
   const appInterviewsLoading = Boolean(interviewsKey) && interviewsState.key !== interviewsKey
   const appInterviews = interviewsState.key === interviewsKey ? interviewsState.data : []
   const appInterviewsError = appInterviewsLoading ? '' : interviewsState.error
+
+  const appRemindersLoading = Boolean(remindersKey) && remindersState.key !== remindersKey
+  const appReminders = remindersState.key === remindersKey ? remindersState.data : []
+  const appRemindersError = appRemindersLoading ? '' : remindersState.error
 
   if (!isOpen) return null
 
@@ -313,6 +348,69 @@ export function ApplicationDetailModal({
                           </div>
                         </li>
                       ))}
+                    </ul>
+                  )}
+                </section>
+
+                <section aria-label="Application reminders">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Bell className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                      <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                        Reminders ({appRemindersLoading ? '…' : appReminders.length})
+                      </h3>
+                    </div>
+                    {onAddReminder && (
+                      <button
+                        type="button"
+                        onClick={() => onAddReminder(application._id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Add Reminder
+                      </button>
+                    )}
+                  </div>
+
+                  {appRemindersLoading ? (
+                    <div className="mt-2 h-14 animate-pulse rounded-xl bg-slate-100" />
+                  ) : appRemindersError ? (
+                    <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                      {appRemindersError}
+                    </p>
+                  ) : appReminders.length === 0 ? (
+                    <p className="mt-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-500">
+                      No reminders linked to this application yet.
+                    </p>
+                  ) : (
+                    <ul className="mt-2 space-y-2">
+                      {appReminders.map((rem) => {
+                        const pStyle = getPriorityStyle(rem.priority)
+                        return (
+                          <li
+                            key={rem._id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white p-3 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <p className={`truncate font-semibold ${rem.status === 'Completed' ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
+                                {rem.title}
+                              </p>
+                              <p className="mt-0.5 text-slate-500 tabular-nums">
+                                {formatInterviewDate(rem.effectiveDueAt, displayTimeZone)} at{' '}
+                                {formatInterviewTime(rem.effectiveDueAt, displayTimeZone)}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                              <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${pStyle.badge}`}>
+                                {rem.priority}
+                              </span>
+                              <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${getReminderStateBadgeClass(rem.displayState)}`}>
+                                {rem.displayState}
+                              </span>
+                            </div>
+                          </li>
+                        )
+                      })}
                     </ul>
                   )}
                 </section>

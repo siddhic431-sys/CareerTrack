@@ -28,7 +28,14 @@ import {
 } from '../utils/timezone'
 
 export function InterviewsPage() {
-  const { openDetailModal, showToast, interviewRefreshTick = 0 } = useOutletContext()
+  const {
+    openDetailModal,
+    openAddReminderModal,
+    showToast,
+    interviewRefreshTick = 0,
+    reminderRefreshTick = 0,
+    triggerReminderRefresh,
+  } = useOutletContext()
 
   const [displayTimeZone, setDisplayTimeZone] = useState(() => getBrowserTimeZone())
   const [view, setView] = useState('month')
@@ -114,7 +121,10 @@ export function InterviewsPage() {
         ? `${weekStartKey} → ${addDaysToDateKey(weekStartKey, 6)}`
         : 'All Scheduled & Past'
 
-  const triggerReload = useCallback(() => setRefreshTick((t) => t + 1), [])
+  const triggerReload = useCallback(() => {
+    setRefreshTick((t) => t + 1)
+    triggerReminderRefresh?.()
+  }, [triggerReminderRefresh])
 
   const openScheduleModal = (dateKey = '') => {
     setEditingInterview(null)
@@ -390,6 +400,13 @@ export function InterviewsPage() {
           interview={selectedInterview}
           displayTimeZone={displayTimeZone}
           busy={detailBusy}
+          reminderRefreshTick={reminderRefreshTick}
+          onAddReminder={(item) =>
+            openAddReminderModal?.({
+              applicationId: item.application?._id || item.application || '',
+              interviewId: item._id,
+            })
+          }
           onClose={() => setSelectedInterview(null)}
           onEdit={(item) => {
             setSelectedInterview(null)
@@ -397,7 +414,9 @@ export function InterviewsPage() {
             setFormOpen(true)
           }}
           onQuickUpdate={handleQuickUpdate}
-          onDelete={(item) => setDeleteTarget(item)}
+          onDelete={async (item) => {
+            setDeleteTarget(item)
+          }}
           onViewApplication={(app) => {
             setSelectedInterview(null)
             openDetailModal(app)

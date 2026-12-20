@@ -1,5 +1,6 @@
 import {
   Ban,
+  Bell,
   Briefcase,
   Calendar,
   CheckCircle2,
@@ -7,6 +8,7 @@ import {
   ExternalLink,
   MapPin,
   Pencil,
+  Plus,
   Trash2,
   User,
   X,
@@ -17,6 +19,8 @@ import {
   getInterviewOutcomeClass,
   getInterviewStatusStyle,
 } from '../../constants/interviews'
+import { getReminderStateBadgeClass } from '../../constants/reminders'
+import { remindersApi } from '../../services/reminders'
 import { isSafeHttpUrl } from '../../utils/format'
 import {
   formatCountdown,
@@ -29,6 +33,8 @@ export function InterviewDetailModal({
   interview,
   displayTimeZone,
   busy = false,
+  reminderRefreshTick = 0,
+  onAddReminder,
   onClose,
   onEdit,
   onQuickUpdate,
@@ -41,6 +47,25 @@ export function InterviewDetailModal({
     const id = setInterval(() => setNowMs(Date.now()), 60000)
     return () => clearInterval(id)
   }, [])
+
+  const remKey = interview?._id ? `${interview._id}|${reminderRefreshTick}` : null
+  const [remState, setRemState] = useState({ key: null, data: [] })
+
+  useEffect(() => {
+    if (!remKey || !interview?._id) return undefined
+    const controller = new AbortController()
+    const currentKey = remKey
+    remindersApi
+      .list(
+        { interview: interview._id, tz: displayTimeZone || interview.timezone || 'UTC', limit: 15 },
+        { signal: controller.signal },
+      )
+      .then((res) => setRemState({ key: currentKey, data: res.data || [] }))
+      .catch(() => {})
+    return () => controller.abort()
+  }, [remKey, interview?._id, displayTimeZone, interview?.timezone])
+
+  const ivReminders = remState.key === remKey ? remState.data : []
 
   useEffect(() => {
     const handleKey = (e) => {
@@ -230,6 +255,52 @@ export function InterviewDetailModal({
               </p>
             </div>
           )}
+
+          <section aria-label="Interview reminders">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Bell className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                  Reminders ({ivReminders.length})
+                </h3>
+              </div>
+              {onAddReminder && (
+                <button
+                  type="button"
+                  onClick={() => onAddReminder(interview)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add Reminder
+                </button>
+              )}
+            </div>
+            {ivReminders.length === 0 ? (
+              <p className="mt-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-500">
+                No active reminders linked to this interview.
+              </p>
+            ) : (
+              <ul className="mt-2 space-y-2">
+                {ivReminders.map((rem) => (
+                  <li
+                    key={rem._id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-slate-900">{rem.title}</p>
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        {formatInterviewDate(rem.effectiveDueAt, tz)} ·{' '}
+                        {formatInterviewTime(rem.effectiveDueAt, tz)}
+                      </p>
+                    </div>
+                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${getReminderStateBadgeClass(rem.displayState)}`}>
+                      {rem.displayState}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-6 py-3.5">

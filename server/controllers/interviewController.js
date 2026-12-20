@@ -1,6 +1,10 @@
 const { Interview, INTERVIEW_STATUSES } = require("../models/Interview");
 const { JobApplication } = require("../models/JobApplication");
+const { Reminder } = require("../models/Reminder");
+const { Notification } = require("../models/Notification");
 const { isStrictObjectId } = require("../middleware/validateInterview");
+const { withTransaction } = require("../utils/transaction");
+const { syncInterviewReminders } = require("../utils/reminders");
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -146,9 +150,13 @@ const createInterview = async (req, res) => {
     }
   }
 
-  const created = await Interview.create({
-    ...req.sanitizedBody,
-    owner: req.user.id,
+  const created = await withTransaction(async (session) => {
+    const [doc] = await Interview.create(
+      [{ ...req.sanitizedBody, owner: req.user.id }],
+      { session }
+    );
+    await syncInterviewReminders(doc, ownedApp, session);
+    return doc;
   });
 
   const populated = {
@@ -224,13 +232,19 @@ const updateInterview = async (req, res) => {
     filter.version = currentVersion;
   }
 
-  const updated = await Interview.findOneAndUpdate(
-    filter,
-    { $set: req.sanitizedBody, $inc: { version: 1 } },
-    { returnDocument: "after", runValidators: true }
-  )
-    .populate("application", "company role status workMode location")
-    .lean();
+  const updated = await withTransaction(async (session) => {
+    const doc = await Interview.findOneAndUpdate(
+      filter,
+      { $set: req.sanitizedBody, $inc: { version: 1 } },
+      { returnDocument: "after", runValidators: true, session }
+    )
+      .populate("application", "company role status workMode location")
+      .lean();
+
+    if (!doc) return null;
+    await syncInterviewReminders(doc, doc.application, session);
+    return doc;
+  });
 
   if (!updated) {
     return res.status(409).json({
@@ -269,10 +283,29 @@ const updateInterview = async (req, res) => {
  * Deletes an owner-scoped interview without affecting the associated job application.
  */
 const deleteInterview = async (req, res) => {
-  const deleted = await Interview.findOneAndDelete({
-    _id: req.params.id,
-    owner: req.user.id,
-  }).lean();
+  const deleted = await withTransaction(async (session) => {
+    const removed = await Interview.findOneAndDelete(
+      { _id: req.params.id, owner: req.user.id },
+      { session }
+    ).lean();
+
+    if (!removed) return null;
+
+    const linkedReminders = await Reminder.find(
+      { interview: removed._id, owner: req.user.id },
+      { _id: 1 }
+    )
+      .session(session)
+      .lean();
+    const reminderIds = linkedReminders.map((r) => r._id);
+
+    await Reminder.deleteMany({ interview: removed._id, owner: req.user.id }, { session });
+    const notifOr = [{ interview: removed._id }];
+    if (reminderIds.length > 0) notifOr.push({ reminder: { $in: reminderIds } });
+    await Notification.deleteMany({ owner: req.user.id, $or: notifOr }, { session });
+
+    return removed;
+  });
 
   if (!deleted) {
     throw createHttpError(404, "Interview not found");

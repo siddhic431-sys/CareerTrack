@@ -214,7 +214,9 @@ describe(
       await mongoose.connect(process.env.MONGO_URI);
       const { Interview } = require("../models/Interview");
       const { StatusHistory } = require("../models/StatusHistory");
-      await Promise.all([Interview.init(), StatusHistory.init()]);
+      const { Reminder } = require("../models/Reminder");
+      const { Notification } = require("../models/Notification");
+      await Promise.all([Interview.init(), StatusHistory.init(), Reminder.init(), Notification.init()]);
       const { createApp } = require("../server");
       const app = createApp({ serveClient: false });
       await new Promise((resolve) => {
@@ -239,6 +241,8 @@ describe(
         await mongoose.connection.collection("job_applications").deleteMany({ _id: { $in: appObjIds } });
       }
       if (userObjIds.length > 0) {
+        await mongoose.connection.collection("notifications").deleteMany({ owner: { $in: userObjIds } });
+        await mongoose.connection.collection("reminders").deleteMany({ owner: { $in: userObjIds } });
         await mongoose.connection.collection("interviews").deleteMany({ owner: { $in: userObjIds } });
         await mongoose.connection.collection("status_history").deleteMany({ owner: { $in: userObjIds } });
         await mongoose.connection.collection("refresh_sessions").deleteMany({ user: { $in: userObjIds } });

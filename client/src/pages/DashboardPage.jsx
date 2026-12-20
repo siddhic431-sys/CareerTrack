@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import {
   AlertCircle,
@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { ApplicationActivityChart } from '../components/ApplicationActivityChart'
+import { DashboardRemindersCard } from '../components/DashboardRemindersCard'
 import { DashboardUpcomingInterviews } from '../components/DashboardUpcomingInterviews'
 import { EmptyState } from '../components/EmptyState'
 import { StatCardSkeleton } from '../components/LoadingSkeleton'
@@ -24,18 +25,24 @@ import { UpcomingFollowUps } from '../components/UpcomingFollowUps'
 import { useAuth } from '../hooks/useAuth'
 import { applicationsApi } from '../services/applications'
 import { interviewsApi } from '../services/interviews'
+import { remindersApi } from '../services/reminders'
+import { getBrowserTimeZone } from '../utils/timezone'
 
 export function DashboardPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const browserTimeZone = useMemo(() => getBrowserTimeZone(), [])
   const {
     refreshTick,
     triggerRefresh,
     interviewRefreshTick = 0,
     triggerInterviewRefresh,
+    reminderRefreshTick = 0,
+    triggerReminderRefresh,
     openAddModal,
     openEditModal,
     openDetailModal,
+    showToast,
   } = useOutletContext()
 
   const firstName = user?.name?.trim()?.split(/\s+/)[0] || 'there'
@@ -50,9 +57,12 @@ export function DashboardPage() {
 
   const statsKey = String(refreshTick)
   const interviewKey = `${refreshTick}|${interviewRefreshTick}`
+  const reminderKey = `${refreshTick}|${interviewRefreshTick}|${reminderRefreshTick}|${browserTimeZone}`
   const [statsState, setStatsState] = useState({ key: null, data: null, error: '' })
   const [recentState, setRecentState] = useState({ key: null, data: [], error: '' })
   const [upcomingState, setUpcomingState] = useState({ key: null, data: [], total: 0, error: '' })
+  const [reminderState, setReminderState] = useState({ key: null, data: null, error: '' })
+  const [completingReminder, setCompletingReminder] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -122,6 +132,43 @@ export function DashboardPage() {
     return () => controller.abort()
   }, [interviewKey])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    const currentKey = reminderKey
+
+    remindersApi
+      .summary({ tz: browserTimeZone }, { signal: controller.signal })
+      .then((res) => setReminderState({ key: currentKey, data: res.data, error: '' }))
+      .catch((error) => {
+        if (error?.name === 'AbortError' || error?.status === 401) return
+        setReminderState({
+          key: currentKey,
+          data: null,
+          error: error?.message || 'Unable to load reminders.',
+        })
+      })
+
+    return () => controller.abort()
+  }, [reminderKey, browserTimeZone])
+
+  const handleQuickCompleteReminder = async (rem) => {
+    if (completingReminder) return
+    setCompletingReminder(true)
+    try {
+      await remindersApi.lifecycle(rem._id, {
+        action: 'complete',
+        expectedVersion: rem.version ?? 0,
+      })
+      showToast?.('Reminder marked completed.')
+      triggerReminderRefresh?.()
+    } catch (error) {
+      showToast?.(error?.message || 'Unable to complete reminder.', 'error')
+      if (error?.status === 409) triggerReminderRefresh?.()
+    } finally {
+      setCompletingReminder(false)
+    }
+  }
+
   const statsLoading = statsState.key !== statsKey
   const stats = statsState.data
   const statsError = statsLoading ? '' : statsState.error
@@ -134,6 +181,10 @@ export function DashboardPage() {
   const upcomingInterviews = upcomingState.data
   const upcomingInterviewsTotal = upcomingState.total
   const upcomingInterviewsError = upcomingLoading ? '' : upcomingState.error
+
+  const remindersLoading = reminderState.key !== reminderKey
+  const reminderSummary = reminderState.data
+  const remindersError = remindersLoading ? '' : reminderState.error
 
   const goToStatus = (status) => {
     navigate(status ? `/applications?status=${encodeURIComponent(status)}` : '/applications')
@@ -316,6 +367,14 @@ export function DashboardPage() {
         </div>
 
         <div className="space-y-5">
+          <DashboardRemindersCard
+            summary={reminderSummary}
+            loading={remindersLoading}
+            error={remindersError}
+            onRetry={triggerReminderRefresh}
+            onQuickComplete={handleQuickCompleteReminder}
+            completing={completingReminder}
+          />
           <DashboardUpcomingInterviews
             interviews={upcomingInterviews}
             total={upcomingInterviewsTotal}

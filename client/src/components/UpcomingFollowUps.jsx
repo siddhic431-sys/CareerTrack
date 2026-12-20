@@ -13,8 +13,8 @@ export function UpcomingFollowUps({ items = [], loading, onSelect }) {
           <CalendarClock className="h-4 w-4 text-indigo-600" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-slate-900">Upcoming Follow-ups</h2>
         </div>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
-          Reminders soon
+        <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700">
+          Synced
         </span>
       </div>
 
@@ -29,8 +29,7 @@ export function UpcomingFollowUps({ items = [], loading, onSelect }) {
           <Bell className="mx-auto h-5 w-5 text-slate-400" aria-hidden="true" />
           <p className="mt-2 text-xs font-medium text-slate-700">No upcoming follow-ups</p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-            Add a follow-up date to any active application to see it here. Automated reminders are
-            coming soon.
+            Add a follow-up date to any active application to sync it automatically with Reminders.
           </p>
         </div>
       ) : (

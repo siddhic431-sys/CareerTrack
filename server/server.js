@@ -18,6 +18,8 @@ const {
 const applicationRoutes = require("./routes/applicationRoutes");
 const authRoutes = require("./routes/authRoutes");
 const interviewRoutes = require("./routes/interviewRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
+const reminderRoutes = require("./routes/reminderRoutes");
 
 const CLIENT_DIST_DIR = path.resolve(__dirname, "..", "client", "dist");
 
@@ -130,6 +132,8 @@ const createApp = ({ serveClient = process.env.NODE_ENV === "production" } = {})
   app.use("/api/auth", noStoreCache, csrfProtection, authRoutes);
   app.use("/api/applications", noStoreCache, csrfProtection, applicationRoutes);
   app.use("/api/interviews", noStoreCache, csrfProtection, interviewRoutes);
+  app.use("/api/reminders", noStoreCache, csrfProtection, reminderRoutes);
+  app.use("/api/notifications", noStoreCache, csrfProtection, notificationRoutes);
 
   // Serve compiled React frontend & Express 5-safe SPA fallback (never intercepts /api routes)
   if (shouldServeClient) {
