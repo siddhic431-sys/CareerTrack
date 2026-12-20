@@ -1165,6 +1165,7 @@ const exportPersonalData = async (req, res) =>
           timezone: safeUser.timezone,
           timeFormat: safeUser.timeFormat,
           dateFormat: safeUser.dateFormat,
+          appearance: safeUser.appearance,
           notificationPreferences: safeUser.notificationPreferences,
         },
         applications,

@@ -305,6 +305,7 @@ const getPreferences = async (req, res) => {
       timezone: req.user.timezone,
       timeFormat: req.user.timeFormat,
       dateFormat: req.user.dateFormat,
+      appearance: req.user.appearance,
       notificationPreferences: req.user.notificationPreferences,
     },
   });

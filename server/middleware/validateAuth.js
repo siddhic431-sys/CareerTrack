@@ -5,6 +5,7 @@ const {
   EMPLOYMENT_TYPE_OPTIONS,
   TIME_FORMATS,
   DATE_FORMATS,
+  APPEARANCE_MODES,
   PREP_LEAD_OPTIONS,
   REMINDER_LEAD_OPTIONS,
 } = require("../models/User");
@@ -347,6 +348,17 @@ const validatePreferences = (req, _res, next) => {
       details.push({ field: "dateFormat", message: `Allowed values: ${DATE_FORMATS.join(", ")}` });
     } else {
       sanitized.dateFormat = body.dateFormat.trim();
+    }
+  }
+
+  if (body.appearance !== undefined) {
+    if (typeof body.appearance !== "string" || !APPEARANCE_MODES.includes(body.appearance.trim())) {
+      details.push({
+        field: "appearance",
+        message: `Allowed values: ${APPEARANCE_MODES.join(", ")}`,
+      });
+    } else {
+      sanitized.appearance = body.appearance.trim();
     }
   }
 

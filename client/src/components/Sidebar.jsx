@@ -1,5 +1,4 @@
 import {
-  Briefcase,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -7,6 +6,8 @@ import {
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { CORE_NAV_ITEMS, UPCOMING_NAV_ITEMS } from '../constants/navigation'
+import { BrandLogo } from './BrandLogo'
+import { ThemeSwitcher } from './ThemeSwitcher'
 import { UserAvatar } from './UserAvatar'
 
 export function Sidebar({
@@ -32,19 +33,7 @@ export function Sidebar({
           title="CareerTrack"
           className="flex items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
-            <Briefcase className="h-4 w-4" aria-hidden="true" />
-          </span>
-          {showLabels && (
-            <div className="min-w-0">
-              <span className="block truncate text-sm font-semibold tracking-tight text-slate-900">
-                CareerTrack
-              </span>
-              <span className="block truncate text-[11px] font-medium text-indigo-600">
-                2.0 Workspace
-              </span>
-            </div>
-          )}
+          <BrandLogo showWordmark={showLabels} />
         </NavLink>
 
         {isMobile ? (
@@ -157,6 +146,12 @@ export function Sidebar({
       </nav>
 
       <div className="border-t border-slate-100 p-3">
+        {isMobile && (
+          <div className="mb-2.5 flex items-center justify-between px-1">
+            <span className="text-xs font-medium text-slate-500">Theme</span>
+            <ThemeSwitcher />
+          </div>
+        )}
         {showLabels ? (
           <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 p-2.5 ring-1 ring-inset ring-slate-200/70">
             <UserAvatar user={user} size="md" />

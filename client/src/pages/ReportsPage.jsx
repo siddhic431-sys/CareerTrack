@@ -25,6 +25,7 @@ import {
 import { DateRangeFilter } from '../components/analytics/DateRangeFilter'
 import { ExportModal } from '../components/exports/ExportModal'
 import { useAuth } from '../hooks/useAuth'
+import { useChartTheme } from '../hooks/useTheme'
 import { reportsApi } from '../services/reports'
 import { formatDate } from '../utils/format'
 
@@ -46,6 +47,7 @@ const formatBytes = (bytes = 0) => {
 
 export function ReportsPage() {
   const { user } = useAuth()
+  const chartTheme = useChartTheme()
   const { showToast, refreshTick } = useOutletContext() || {}
 
   const [range, setRange] = useState('30d')
@@ -248,10 +250,17 @@ export function ReportsPage() {
                 <div className="h-60 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={analytics.activitySeries}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
-                      <Tooltip />
+                      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.grid} vertical={false} />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: chartTheme.axis }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: chartTheme.axis }} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: chartTheme.tooltipBg,
+                          borderColor: chartTheme.tooltipBorder,
+                          color: chartTheme.tooltipText,
+                          borderRadius: '0.75rem',
+                        }}
+                      />
                       <Bar dataKey="count" name="Applications" fill="#4f46e5" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>

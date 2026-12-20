@@ -1,6 +1,7 @@
-import { Bell, Briefcase, Database, Shield, User } from 'lucide-react'
+import { Bell, Briefcase, Database, Palette, Shield, User } from 'lucide-react'
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { AppearanceSection } from '../components/settings/AppearanceSection'
 import { CareerPreferencesSection } from '../components/settings/CareerPreferencesSection'
 import { DataPrivacySection } from '../components/settings/DataPrivacySection'
 import { NotificationsSection } from '../components/settings/NotificationsSection'
@@ -10,6 +11,7 @@ import { useAuth } from '../hooks/useAuth'
 
 const SECTIONS = [
   { id: 'profile', label: 'Profile', icon: User },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'preferences', label: 'Career Preferences', icon: Briefcase },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'security', label: 'Security', icon: Shield },
@@ -71,6 +73,7 @@ export function SettingsPage() {
           {activeSection === 'profile' && (
             <ProfileSection user={user} onSave={updateProfile} />
           )}
+          {activeSection === 'appearance' && <AppearanceSection />}
           {activeSection === 'preferences' && (
             <CareerPreferencesSection user={user} onSave={handleSavePreferences} />
           )}

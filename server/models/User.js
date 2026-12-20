@@ -11,6 +11,7 @@ const WORK_MODE_OPTIONS = Object.freeze(["Remote", "Hybrid", "Onsite"]);
 const EMPLOYMENT_TYPE_OPTIONS = Object.freeze(["Full-time", "Part-time", "Contract", "Internship", "Freelance"]);
 const TIME_FORMATS = Object.freeze(["12h", "24h"]);
 const DATE_FORMATS = Object.freeze(["MMM d, yyyy", "dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd"]);
+const APPEARANCE_MODES = Object.freeze(["light", "dark", "system"]);
 const PREP_LEAD_OPTIONS = Object.freeze([360, 720, 1440, 2880, 4320]); // 6h, 12h, 24h, 48h, 72h
 const REMINDER_LEAD_OPTIONS = Object.freeze([15, 30, 60, 120, 180]); // 15m, 30m, 1h, 2h, 3h
 
@@ -134,6 +135,7 @@ const userSchema = new mongoose.Schema(
     },
     timeFormat: { type: String, enum: TIME_FORMATS, default: "12h" },
     dateFormat: { type: String, enum: DATE_FORMATS, default: "MMM d, yyyy" },
+    appearance: { type: String, enum: APPEARANCE_MODES, default: "system" },
 
     // In-app notification delivery preferences (never delete reminder records)
     notificationPreferences: {
@@ -188,6 +190,7 @@ userSchema.methods.toSafeObject = function () {
     timezone: this.timezone && isValidTimeZone(this.timezone) ? this.timezone : "UTC",
     timeFormat: TIME_FORMATS.includes(this.timeFormat) ? this.timeFormat : "12h",
     dateFormat: DATE_FORMATS.includes(this.dateFormat) ? this.dateFormat : "MMM d, yyyy",
+    appearance: APPEARANCE_MODES.includes(this.appearance) ? this.appearance : "system",
     notificationPreferences: {
       applicationFollowUps:
         typeof np.applicationFollowUps === "boolean" ? np.applicationFollowUps : true,
@@ -216,6 +219,7 @@ module.exports = {
   EMPLOYMENT_TYPE_OPTIONS,
   TIME_FORMATS,
   DATE_FORMATS,
+  APPEARANCE_MODES,
   PREP_LEAD_OPTIONS,
   REMINDER_LEAD_OPTIONS,
   DEFAULT_NOTIFICATION_PREFS,

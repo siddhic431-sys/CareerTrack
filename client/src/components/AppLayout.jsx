@@ -244,6 +244,10 @@ export function AppLayout() {
 
   const pageTitle = ROUTE_TITLES[location.pathname] || 'Dashboard'
 
+  useEffect(() => {
+    document.title = `${pageTitle} — CareerTrack`
+  }, [pageTitle])
+
   const outletContext = {
     refreshTick,
     triggerRefresh,

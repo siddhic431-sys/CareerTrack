@@ -1,16 +1,17 @@
-import { BriefcaseIcon, LockIcon } from './Icons'
+import { BrandLogo } from './BrandLogo'
+import { LockIcon } from './Icons'
+import { ThemeSwitcher } from './ThemeSwitcher'
 
 export function AuthLayout({ title, subtitle, children, footer }) {
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-10 sm:px-6 lg:px-8">
+    <div className="relative flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-10 sm:px-6 lg:px-8">
+      <div className="absolute top-4 right-4">
+        <ThemeSwitcher />
+      </div>
+
       <div className="mx-auto w-full max-w-md">
         <div className="mb-7 flex flex-col items-center text-center">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-              <BriefcaseIcon className="h-5 w-5" />
-            </span>
-            <span className="text-xl font-semibold tracking-tight text-slate-900">CareerTrack</span>
-          </div>
+          <BrandLogo size="lg" />
           <h1 className="mt-5 text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
           {subtitle && <p className="mt-1.5 text-sm text-slate-500">{subtitle}</p>}
         </div>

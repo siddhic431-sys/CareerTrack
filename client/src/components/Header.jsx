@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, LogOut, Menu, Plus, Settings } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { NotificationBell } from './reminders/NotificationBell'
+import { ThemeSwitcher } from './ThemeSwitcher'
 import { UserAvatar } from './UserAvatar'
 
 export function Header({
@@ -52,7 +53,8 @@ export function Header({
           </h1>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <ThemeSwitcher className="hidden sm:inline-flex" />
           <NotificationBell refreshSignal={notificationRefreshTick} />
 
           <button

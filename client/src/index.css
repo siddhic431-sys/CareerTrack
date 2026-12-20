@@ -1,16 +1,79 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Semantic design tokens for Light & Dark themes */
+:root {
+  color-scheme: light;
+  --ct-bg: #f8fafc;
+  --ct-surface: #ffffff;
+  --ct-surface-elevated: #ffffff;
+  --ct-sidebar: #ffffff;
+  --ct-header: rgba(255, 255, 255, 0.95);
+  --ct-text: #0f172a;
+  --ct-text-secondary: #334155;
+  --ct-text-muted: #64748b;
+  --ct-border: #e2e8f0;
+  --ct-border-strong: #cbd5e1;
+  --ct-input-bg: #ffffff;
+  --ct-hover: #f1f5f9;
+  --ct-focus: #4f46e5;
+  --ct-primary: #4f46e5;
+  --ct-primary-hover: #4338ca;
+  --ct-success: #059669;
+  --ct-warning: #d97706;
+  --ct-error: #e11d48;
+  --ct-info: #2563eb;
+  --ct-chart-grid: #e2e8f0;
+  --ct-chart-axis: #64748b;
+  --ct-chart-tooltip-bg: #ffffff;
+  --ct-chart-tooltip-border: #e2e8f0;
+  --ct-chart-tooltip-text: #0f172a;
+}
+
+html.dark {
+  color-scheme: dark;
+  --ct-bg: #0b1120;
+  --ct-surface: #111827;
+  --ct-surface-elevated: #1e293b;
+  --ct-sidebar: #0f172a;
+  --ct-header: rgba(15, 23, 42, 0.92);
+  --ct-text: #f1f5f9;
+  --ct-text-secondary: #cbd5e1;
+  --ct-text-muted: #94a3b8;
+  --ct-border: #1e293b;
+  --ct-border-strong: #334155;
+  --ct-input-bg: #0f172a;
+  --ct-hover: #1e293b;
+  --ct-focus: #818cf8;
+  --ct-primary: #6366f1;
+  --ct-primary-hover: #818cf8;
+  --ct-success: #34d399;
+  --ct-warning: #fbbf24;
+  --ct-error: #fb7185;
+  --ct-info: #60a5fa;
+  --ct-chart-grid: #1e293b;
+  --ct-chart-axis: #94a3b8;
+  --ct-chart-tooltip-bg: #1e293b;
+  --ct-chart-tooltip-border: #334155;
+  --ct-chart-tooltip-text: #f1f5f9;
+}
+
 @layer base {
   html {
-    color-scheme: light;
     font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
       "Helvetica Neue", Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    background-color: var(--ct-bg);
+    color: var(--ct-text);
   }
 
   body {
-    @apply min-h-screen bg-slate-50 text-slate-900;
+    min-height: 100vh;
+    background-color: var(--ct-bg);
+    color: var(--ct-text);
+    transition: background-color 150ms ease, color 150ms ease;
   }
 
   button,
@@ -21,18 +84,258 @@
   button:disabled {
     @apply cursor-not-allowed;
   }
+
+  :focus-visible {
+    outline-color: var(--ct-focus);
+  }
 }
 
+/* Cohesive dark-mode surface & readable contrast mappings across all existing pages,
+ * modals, tables, forms, Kanban columns, calendar grids, resume previews, and export dialogs. */
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/80 {
+  background-color: var(--ct-surface) !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/40 {
+  background-color: var(--ct-bg) !important;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/80 {
+  background-color: var(--ct-surface-elevated) !important;
+}
+
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/70 {
+  background-color: #293548 !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-slate-400 {
+  color: #7c8da5 !important;
+}
+
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/60 {
+  border-color: var(--ct-border) !important;
+}
+
+html.dark .border-slate-300 {
+  border-color: var(--ct-border-strong) !important;
+}
+
+html.dark .divide-slate-100 > :not(:first-child),
+html.dark .divide-slate-200 > :not(:first-child) {
+  border-color: var(--ct-border) !important;
+}
+
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-white:hover {
+  background-color: var(--ct-hover) !important;
+}
+
+html.dark .hover\:text-slate-900:hover,
+html.dark .hover\:text-slate-700:hover,
+html.dark .hover\:text-slate-600:hover {
+  color: #f1f5f9 !important;
+}
+
+/* Form controls */
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark select,
+html.dark textarea {
+  background-color: var(--ct-input-bg);
+  color: var(--ct-text);
+  border-color: var(--ct-border-strong);
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b;
+}
+
+/* Tinted semantic badges & callout surfaces in dark mode */
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/70,
+html.dark .bg-indigo-50\/50 {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+}
+html.dark .border-indigo-100,
+html.dark .border-indigo-200,
+html.dark .border-indigo-200\/80 {
+  border-color: rgba(129, 140, 248, 0.35) !important;
+}
+html.dark .text-indigo-700,
+html.dark .text-indigo-600 {
+  color: #a5b4fc !important;
+}
+
+html.dark .bg-violet-50,
+html.dark .bg-violet-50\/50 {
+  background-color: rgba(139, 92, 246, 0.16) !important;
+}
+html.dark .border-violet-200,
+html.dark .border-violet-200\/80 {
+  border-color: rgba(167, 139, 250, 0.35) !important;
+}
+html.dark .text-violet-700,
+html.dark .text-violet-600,
+html.dark .text-violet-500 {
+  color: #c4b5fd !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/70 {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+}
+html.dark .border-emerald-200 {
+  border-color: rgba(52, 211, 153, 0.35) !important;
+}
+html.dark .text-emerald-800,
+html.dark .text-emerald-700,
+html.dark .text-emerald-600 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .bg-blue-50 {
+  background-color: rgba(59, 130, 246, 0.16) !important;
+}
+html.dark .border-blue-200,
+html.dark .border-blue-200\/80 {
+  border-color: rgba(96, 165, 250, 0.35) !important;
+}
+html.dark .text-blue-700,
+html.dark .text-blue-600 {
+  color: #93c5fd !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70 {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+}
+html.dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.25) !important;
+}
+html.dark .border-amber-200 {
+  border-color: rgba(251, 191, 36, 0.35) !important;
+}
+html.dark .text-amber-900,
+html.dark .text-amber-800,
+html.dark .text-amber-700 {
+  color: #fcd34d !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/40 {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+html.dark .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.25) !important;
+}
+html.dark .border-rose-200,
+html.dark .border-rose-200\/80,
+html.dark .border-rose-300 {
+  border-color: rgba(251, 113, 133, 0.35) !important;
+}
+html.dark .text-rose-900,
+html.dark .text-rose-800,
+html.dark .text-rose-700,
+html.dark .text-rose-600 {
+  color: #fda4af !important;
+}
+
+/* Recharts dark-mode tooltip & axis polish */
+html.dark .recharts-default-tooltip {
+  background-color: var(--ct-chart-tooltip-bg) !important;
+  border-color: var(--ct-chart-tooltip-border) !important;
+  color: var(--ct-chart-tooltip-text) !important;
+}
+html.dark .recharts-tooltip-label,
+html.dark .recharts-tooltip-item {
+  color: var(--ct-chart-tooltip-text) !important;
+}
+html.dark .recharts-cartesian-grid line {
+  stroke: var(--ct-chart-grid) !important;
+}
+html.dark .recharts-cartesian-axis-tick-value {
+  fill: var(--ct-chart-axis) !important;
+}
+
+/* Subtle motion honoring prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Print stylesheet — always prints crisp light colors regardless of selected theme */
 @page {
   margin: 12mm;
 }
 
 @media print {
   html,
-  body {
+  html.dark,
+  body,
+  html.dark body {
+    color-scheme: light !important;
     background: #ffffff !important;
     color: #0f172a !important;
     font-size: 11pt;
+  }
+
+  html.dark .bg-white,
+  html.dark .bg-slate-50,
+  html.dark .bg-slate-100,
+  html.dark section,
+  html.dark div {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  html.dark .text-slate-900,
+  html.dark .text-slate-800,
+  html.dark .text-slate-700,
+  html.dark .text-slate-600,
+  html.dark .text-slate-500 {
+    color: #0f172a !important;
+  }
+
+  html.dark .border-slate-200,
+  html.dark .border-slate-300 {
+    border-color: #cbd5e1 !important;
   }
 
   .no-print {

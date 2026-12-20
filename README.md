@@ -357,6 +357,14 @@ All analytics calculations use **UTC** date boundaries and **`effectiveDate = ap
 - **Personal Data JSON Export (`Settings → Data & Privacy`):** Requires **current-password confirmation** and CSRF token. Returns a versioned JSON archive (`exportVersion: "1.0.0"`) with explicit `included`/`excluded` manifests. Strictly excludes password hashes, raw/hashed refresh tokens, JWT secrets, auth internals, binary resume files, and full extracted resume text. *(This is a convenience export, not a complete database backup.)*
 - **Known Limitations:** Automated browser visual checks and live Render HTTPS production verification remain deferred to Step 3.11 / pre-release.
 
+## Appearance, Dark Mode & UI Polish
+
+- **Three Appearance Modes:** Supports **Light**, **Dark**, and **System** (`prefers-color-scheme`) via `client/src/context/ThemeContext.jsx`, accessible from the header `ThemeSwitcher` (and mobile drawer), authentication pages, and **Settings → Appearance** preview cards.
+- **CSP-Compatible Initialization:** Uses an external same-origin script ([client/public/theme-init.js](client/public/theme-init.js)) loaded before React renders so pages avoid theme flashing without weakening Helmet's strict `script-src 'self'` policy. Only the non-sensitive key `ct-appearance` (`light | dark | system`) is stored in `localStorage`.
+- **Account Persistence & Precedence:** Stored as `User.appearance` (default `"system"` for existing accounts) via `GET`/`PATCH /api/auth/preferences` (CSRF-protected and strictly validated). On login or account switch, the saved account preference takes precedence over local browser storage to prevent cross-account theme leakage. Changes sync across tabs via `storage` events and revert cleanly if a preference save fails.
+- **Design System & Accessibility:** Centralized semantic CSS custom properties (`:root` / `html.dark`) in `client/src/index.css` using Tailwind CSS v4 `@custom-variant dark`, Recharts theme tokens (`useChartTheme`), original CareerTrack SVG logo/favicon, `ErrorBoundary`, polished `NotFoundPage`, dynamic per-route browser titles, and full `@media (prefers-reduced-motion: reduce)` support. Printable reports always force crisp light print colors regardless of selected theme.
+- **Known Limitations:** Automated browser screenshot capture is unavailable in this environment; interactive visual QA across 320px–1920px viewports is scheduled for Step 3.11.
+
 ## Production Deployment (Render Single Service)
 
 CareerTrack is configured to run as a **single Node.js web service** where Express serves both `/api/*` and the compiled React frontend (`client/dist`) from the same HTTPS origin.
