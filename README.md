@@ -152,6 +152,7 @@ npm run dev
 | `/kanban` | Protected | Drag-and-drop Kanban board with keyboard/menu movement & per-column loading |
 | `/interviews` | Protected | Timezone-aware Interview Calendar (Month, Week, Agenda), scheduling & upcoming panel |
 | `/reminders` | Protected | Reminders & Follow-ups management, smart suggestions & notification center |
+| `/resumes` | Protected | Private PDF & DOCX Resume Library, previews, versions & application linking |
 | `/analytics` | Protected | Advanced analytics, date filters, weekly goal, insights & follow-up overview |
 | `/settings` | Protected | Account security & live backend connection status |
 | `*` | Redirect | Unknown routes redirect cleanly to `/dashboard` or `/login` |
@@ -198,7 +199,18 @@ Protected endpoints authenticate via the **`ct_access` HttpOnly cookie** (sent a
 | `POST` | `/api/auth/sessions/revoke-others` | Sign out all other active sessions |
 | `POST` | `/api/auth/sessions/revoke-all` | Bump `authVersion`, revoke all sessions & clear cookies |
 | `GET` | `/api/auth/privacy-summary` | Return real owner-scoped counts & account creation date |
-| `DELETE` | `/api/auth/account` | Permanently delete user + all owned records in one ACID transaction (requires password + `"DELETE MY ACCOUNT"`; rate-limited, CSRF) |
+| `DELETE` | `/api/auth/account` | Permanently delete user + all owned records (incl. resumes & files) in one ACID transaction (requires password + `"DELETE MY ACCOUNT"`; rate-limited, CSRF) |
+| `GET` | `/api/resumes` | List owned resume metadata (`search`, `fileType`, `extractionStatus`, `sortBy`, `order`, `page`, `limit`; no binary/text) |
+| `GET` | `/api/resumes/summary` | Global counts, default resume, storage usage & limits |
+| `POST` | `/api/resumes` | Upload PDF/DOCX (`multipart/form-data`, max `2 MB`, CSRF + upload rate-limited) |
+| `GET` | `/api/resumes/:id` | Metadata + current linked-application outcome snapshot (no `extractedText`) |
+| `PATCH` | `/api/resumes/:id` | Edit metadata (mandatory `expectedVersion` → `409`) |
+| `PATCH` | `/api/resumes/:id/default` | Transactionally switch default resume (does not alter existing app links) |
+| `GET` | `/api/resumes/:id/text` | Explicit owner-scoped extracted plain text (`no-store`) |
+| `GET` | `/api/resumes/:id/download` | Authenticated binary download (`nosniff`, `no-store`; `?inline=true` for PDF preview) |
+| `POST` | `/api/resumes/:id/retry-extraction` | Explicit bounded extraction retry in isolated worker |
+| `GET` | `/api/resumes/:id/applications` | List owned applications linked to this resume |
+| `DELETE` | `/api/resumes/:id` | Transactionally unlinks apps (preserves them), deletes metadata/file & decrements quota |
 | `GET` | `/api/applications/stats` | Aggregated counts, 30d activity, upcoming follow-ups & `positiveOutcomeRate` |
 | `GET` | `/api/applications/analytics` | Owner-scoped analytics (`range=7d\|30d\|90d\|all\|custom`, `startDate`, `endDate`) |
 | `GET` | `/api/applications` | List the authenticated user's applications (`search`, `status`, `workMode`, `sortBy`, `order`, `page`, `limit`) |
@@ -275,6 +287,16 @@ Responses follow a consistent envelope:
 - **Settings Sections (`/settings`):** Profile (with customizable initials avatar & read-only email), Career & Regional Preferences (shared single-source `weeklyGoal`, tags, work modes, employment types, IANA `timezone`, `12h`/`24h`, `dateFormat`), Notifications (category toggles & lead times — disabling stops new alerts without deleting reminders), Security (Change Password & Active Sessions grouped by family), and Data & Privacy (live counts & transactional Delete Account).
 - **Access-Token Invalidation (`authVersion`):** Access JWTs include `ver`. `requireAuth` checks `payload.ver === user.authVersion` on every protected request. Changing the password or calling `revoke-all` atomically increments `authVersion` and revokes all `RefreshSession` rows, invalidating existing access tokens immediately without a separate token blocklist.
 - **Isolated Local Testing (`MongoMemoryReplSet`):** `npm --prefix server test` runs every integration suite against an isolated, loopback-only (`127.0.0.1`) single-node WiredTiger replica set via `server/tests/helpers/testDb.js`. Tests **never** read `MONGO_URI` from `server/.env` and **never** fall back to Atlas (if `TEST_MONGO_URI` is set, non-loopback hosts fail closed). Run offline anytime with `npm --prefix server test`!
+
+## Resume Management & Isolated Parsing
+
+- **Storage Architecture (Render Free-Tier Friendly):** Files are **never** stored on the ephemeral Render filesystem. Metadata (`resumes`), native BSON binary `Buffer` contents (`resume_files` — **not** Base64), and atomic per-user quota counters (`resume_quotas`) live in separate MongoDB collections. Ordinary list/metadata queries never retrieve binary payloads or `extractedText` (`select: false`).
+- **Application-Level Quotas:** Maximum **2 MB per file**, **5 resumes per user**, and **10 MB aggregate storage per user** (enforced atomically inside MongoDB transactions so concurrent uploads cannot bypass limits). Note: these are application-level quotas, not guarantees about available MongoDB Atlas cluster storage.
+- **Upload Security:** Accepts **`.pdf` and `.docx` only** (`multer` bounded memory storage, `15 uploads / 15m` rate limit, CSRF checked before parsing). Ignores browser-provided MIME types and validates actual magic bytes (`%PDF-` / `PK\x03\x04`) plus streaming `yauzl` OOXML structure checks (`[Content_Types].xml`, `word/document.xml`, max 200 entries, max 10 MB decompressed, max 100:1 ratio, rejects `vbaProject`/`activeX` macros & executables). Duplicate files are blocked per owner via SHA-256 hash without leaking cross-account existence.
+- **Note on Malware:** Valid signature and OOXML checks do **not** guarantee a file is malware-free.
+- **Isolated Text Extraction:** Runs in a forked child process (`server/utils/resumeExtractorWorker.js`) with **`--max-old-space-size=192`**, **concurrency cap = 2**, **max 30 PDF pages**, **max 100,000 chars**, and a **10-second hard timeout (`SIGKILL`)**. Valid files remain downloadable even if extraction fails or finds no text (e.g., scanned PDFs; OCR is not included).
+- **Preview, Versioning & Linking:** Uploading a new version creates a separate record to preserve historical application associations. PDF preview uses authenticated blob object URLs (revoked on close, strict `nosniff` + `no-store`); DOCX preview displays escaped plain text only. Deleting a resume atomically unlinks applications without deleting them; deleting an application preserves its resume; deleting an account atomically removes all resumes, binary files, and quota records.
+- **Session Revocation:** Access JWTs carry both `ver` (`authVersion`) and `sid` (session `familyId`). Revoking an individual session immediately blocks **both** its refresh cookie and its access JWT; password changes and `revoke-all` bump `authVersion` globally.
 
 ## Analytics Metrics, Definitions & Limitations
 

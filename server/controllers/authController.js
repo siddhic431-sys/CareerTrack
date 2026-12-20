@@ -18,6 +18,9 @@ const { StatusHistory } = require("../models/StatusHistory");
 const { Interview } = require("../models/Interview");
 const { Reminder } = require("../models/Reminder");
 const { Notification } = require("../models/Notification");
+const { Resume } = require("../models/Resume");
+const { ResumeFile } = require("../models/ResumeFile");
+const { ResumeQuota } = require("../models/ResumeQuota");
 const { withTransaction } = require("../utils/transaction");
 const {
   CLOSED_APPLICATION_STATUSES,
@@ -560,18 +563,27 @@ const revokeAllSessions = async (req, res) => {
  */
 const getPrivacySummary = async (req, res) => {
   const ownerId = req.user.id;
-  const [applications, interviews, reminders, notifications] = await Promise.all([
+  const [applications, interviews, reminders, notifications, resumes, quota] = await Promise.all([
     JobApplication.countDocuments({ owner: ownerId }),
     Interview.countDocuments({ owner: ownerId }),
     Reminder.countDocuments({ owner: ownerId }),
     Notification.countDocuments({ owner: ownerId }),
+    Resume.countDocuments({ owner: ownerId }),
+    ResumeQuota.findOne({ owner: ownerId }).select("totalBytes").lean(),
   ]);
 
   return res.status(200).json({
     success: true,
     data: {
       createdAt: req.user.createdAt,
-      counts: { applications, interviews, reminders, notifications },
+      counts: {
+        applications,
+        interviews,
+        reminders,
+        notifications,
+        resumes,
+        resumeStorageBytes: quota?.totalBytes || 0,
+      },
     },
   });
 };
@@ -597,6 +609,9 @@ const deleteAccount = async (req, res) => {
     await Interview.deleteMany({ owner: userId }, { session });
     await StatusHistory.deleteMany({ owner: userId }, { session });
     await JobApplication.deleteMany({ owner: userId }, { session });
+    await ResumeFile.deleteMany({ owner: userId }, { session });
+    await Resume.deleteMany({ owner: userId }, { session });
+    await ResumeQuota.deleteMany({ owner: userId }, { session });
     await RefreshSession.deleteMany({ user: userId }, { session });
     await User.deleteOne({ _id: userId }, { session });
   });

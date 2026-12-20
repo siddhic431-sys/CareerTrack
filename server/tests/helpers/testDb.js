@@ -39,6 +39,9 @@ const initAllModels = async () => {
   const { Interview } = require("../../models/Interview");
   const { Reminder } = require("../../models/Reminder");
   const { Notification } = require("../../models/Notification");
+  const { Resume } = require("../../models/Resume");
+  const { ResumeFile } = require("../../models/ResumeFile");
+  const { ResumeQuota } = require("../../models/ResumeQuota");
 
   await Promise.all([
     User.init(),
@@ -48,6 +51,9 @@ const initAllModels = async () => {
     Interview.init(),
     Reminder.init(),
     Notification.init(),
+    Resume.init(),
+    ResumeFile.init(),
+    ResumeQuota.init(),
   ]);
 };
 

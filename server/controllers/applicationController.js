@@ -8,6 +8,7 @@ const { StatusHistory } = require("../models/StatusHistory");
 const { Interview } = require("../models/Interview");
 const { Reminder } = require("../models/Reminder");
 const { Notification } = require("../models/Notification");
+const { Resume } = require("../models/Resume");
 const {
   DAY_MS,
   formatShortUtc,
@@ -79,6 +80,16 @@ const parsePositiveInt = (raw, defaultValue, { min = 1, max = Infinity, field })
  * Creates a new job application and its initial status event atomically in a transaction.
  */
 const createApplication = async (req, res) => {
+  if (req.sanitizedBody.resume) {
+    const ownedResume = await Resume.exists({
+      _id: req.sanitizedBody.resume,
+      owner: req.user.id,
+    });
+    if (!ownedResume) {
+      throw createHttpError(404, "Linked resume not found");
+    }
+  }
+
   const application = await withTransaction(async (session) => {
     const [created] = await JobApplication.create(
       [{ ...req.sanitizedBody, owner: req.user.id }],
@@ -988,6 +999,16 @@ const getApplicationHistoryById = async (req, res) => {
  * Updates allowlisted fields on an owned application and records status history if status changed.
  */
 const updateApplication = async (req, res) => {
+  if (req.sanitizedBody.resume) {
+    const ownedResume = await Resume.exists({
+      _id: req.sanitizedBody.resume,
+      owner: req.user.id,
+    });
+    if (!ownedResume) {
+      throw createHttpError(404, "Linked resume not found");
+    }
+  }
+
   const hasStatus = Object.prototype.hasOwnProperty.call(req.sanitizedBody, "status");
 
   if (hasStatus) {

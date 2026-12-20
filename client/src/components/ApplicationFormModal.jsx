@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { APPLICATION_STATUSES, WORK_MODES } from '../constants/applications'
+import { resumesApi } from '../services/resumes'
 import {
   EMPTY_APPLICATION_FORM,
   applicationToFormState,
@@ -34,10 +35,20 @@ export function ApplicationFormModal({ application, initialStatus = 'Saved', onC
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [resumes, setResumes] = useState([])
   const companyInputRef = useRef(null)
 
   useEffect(() => {
     companyInputRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    resumesApi
+      .list({ limit: 20, sortBy: 'uploadedAt', order: 'desc' }, { signal: controller.signal })
+      .then((res) => setResumes(res.data || []))
+      .catch(() => {})
+    return () => controller.abort()
   }, [])
 
   useEffect(() => {
@@ -363,6 +374,27 @@ export function ApplicationFormModal({ application, initialStatus = 'Saved', onC
                 />
                 <FieldError id="error-contactEmail" message={errors.contactEmail} />
               </div>
+            </div>
+
+            <div>
+              <label htmlFor="field-resume" className="mb-1 block text-xs font-medium text-slate-700">
+                Linked Resume (optional)
+              </label>
+              <select
+                id="field-resume"
+                value={values.resume}
+                onChange={handleChange('resume')}
+                disabled={submitting}
+                className={inputBaseClass(Boolean(errors.resume))}
+              >
+                <option value="">None</option>
+                {resumes.map((r) => (
+                  <option key={r._id} value={r._id}>
+                    {r.title} ({r.versionLabel}){r.isDefault ? ' — Default' : ''}
+                  </option>
+                ))}
+              </select>
+              <FieldError id="error-resume" message={errors.resume} />
             </div>
 
             <div>

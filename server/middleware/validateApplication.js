@@ -14,6 +14,7 @@ const ALLOWED_FIELDS = Object.freeze([
   "contactEmail",
   "notes",
   "nextFollowUpDate",
+  "resume",
 ]);
 
 const STRING_MAX_LENGTHS = Object.freeze({
@@ -100,6 +101,24 @@ const sanitizeAndValidateBody = (body, { isUpdate }) => {
         continue;
       }
       sanitized[field] = parsedDate;
+      continue;
+    }
+
+    // Optional linked resume ObjectId (null or "" clears link)
+    if (field === "resume") {
+      if (rawValue === null || rawValue === "") {
+        sanitized.resume = null;
+        continue;
+      }
+      if (
+        typeof rawValue !== "string" ||
+        !mongoose.Types.ObjectId.isValid(rawValue.trim()) ||
+        String(new mongoose.Types.ObjectId(rawValue.trim())) !== rawValue.trim()
+      ) {
+        details.push({ field: "resume", message: "resume must be a valid ObjectId or null" });
+        continue;
+      }
+      sanitized.resume = rawValue.trim();
       continue;
     }
 

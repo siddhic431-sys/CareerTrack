@@ -15,10 +15,9 @@ export const CORE_NAV_ITEMS = [
   { to: '/kanban', label: 'Kanban Board', icon: KanbanSquare },
   { to: '/interviews', label: 'Interviews', icon: CalendarDays },
   { to: '/reminders', label: 'Reminders', icon: Bell },
+  { to: '/resumes', label: 'Resumes', icon: FileText },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
-export const UPCOMING_NAV_ITEMS = [
-  { id: 'resumes', label: 'Resumes', icon: FileText },
-]
+export const UPCOMING_NAV_ITEMS = []

@@ -2,6 +2,7 @@ import { AlertCircle, ShieldAlert, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ACCOUNT_DELETE_PHRASE } from '../../constants/settings'
+import { formatBytes } from '../../constants/resumes'
 import { authApi } from '../../services/auth'
 import { formatInterviewDate } from '../../utils/timezone'
 
@@ -51,7 +52,7 @@ export function DataPrivacySection({ user, onAccountDeleted }) {
     }
   }
 
-  const counts = summary?.counts || { applications: 0, interviews: 0, reminders: 0 }
+  const counts = summary?.counts || { applications: 0, interviews: 0, reminders: 0, resumes: 0, resumeStorageBytes: 0 }
 
   return (
     <div className="space-y-6">
@@ -63,13 +64,13 @@ export function DataPrivacySection({ user, onAccountDeleted }) {
         </p>
 
         {loading ? (
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className="h-16 animate-pulse rounded-xl bg-slate-100" />
             ))}
           </div>
         ) : (
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
             <div className="rounded-xl bg-slate-50 p-3.5">
               <p className="text-[11px] text-slate-500">Account Created</p>
               <p className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">
@@ -87,6 +88,12 @@ export function DataPrivacySection({ user, onAccountDeleted }) {
             <div className="rounded-xl bg-slate-50 p-3.5">
               <p className="text-[11px] text-slate-500">Reminders</p>
               <p className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">{counts.reminders}</p>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3.5">
+              <p className="text-[11px] text-slate-500">Resumes &amp; Storage</p>
+              <p className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">
+                {counts.resumes || 0} ({formatBytes(counts.resumeStorageBytes || 0)})
+              </p>
             </div>
           </div>
         )}

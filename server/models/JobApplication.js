@@ -125,6 +125,11 @@ const jobApplicationSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    resume: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Resume",
+      default: null,
+    },
     statusVersion: {
       type: Number,
       default: 0,
@@ -142,6 +147,7 @@ jobApplicationSchema.index({ owner: 1, status: 1, createdAt: -1 });
 jobApplicationSchema.index({ owner: 1, workMode: 1 });
 jobApplicationSchema.index({ owner: 1, appliedDate: -1 });
 jobApplicationSchema.index({ owner: 1, nextFollowUpDate: 1 });
+jobApplicationSchema.index({ owner: 1, resume: 1 });
 jobApplicationSchema.index(
   { company: "text", role: "text", location: "text", notes: "text" },
   { name: "job_application_search_text" }

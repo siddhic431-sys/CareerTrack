@@ -20,6 +20,7 @@ const ROUTE_TITLES = {
   '/kanban': 'Kanban Board',
   '/interviews': 'Interviews',
   '/reminders': 'Reminders',
+  '/resumes': 'Resumes',
   '/analytics': 'Analytics',
   '/settings': 'Settings',
 }

@@ -176,8 +176,12 @@ const request = async (
   }
 
   if (body !== undefined) {
-    requestHeaders['Content-Type'] = 'application/json'
-    fetchOptions.body = JSON.stringify(body)
+    if (body instanceof FormData) {
+      fetchOptions.body = body
+    } else {
+      requestHeaders['Content-Type'] = 'application/json'
+      fetchOptions.body = JSON.stringify(body)
+    }
   }
 
   let response
