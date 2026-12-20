@@ -3,6 +3,7 @@ import {
   Bell,
   Briefcase,
   CalendarDays,
+  FileSpreadsheet,
   FileText,
   KanbanSquare,
   LayoutDashboard,
@@ -19,6 +20,7 @@ export const CORE_NAV_ITEMS = [
   { to: '/resumes', label: 'Resumes', icon: FileText },
   { to: '/analyzer', label: 'Resume Analyzer', icon: Sparkles },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/reports', label: 'Reports', icon: FileSpreadsheet },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 

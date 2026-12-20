@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { Plus, Search, X } from 'lucide-react'
+import { Download, Plus, Search, X } from 'lucide-react'
 import { ApplicationsTable } from '../components/ApplicationsTable'
+import { ExportModal } from '../components/exports/ExportModal'
 import { FilterBar } from '../components/FilterBar'
 import { APPLICATION_STATUSES } from '../constants/applications'
 import { applicationsApi } from '../services/applications'
@@ -17,9 +18,10 @@ const DEFAULT_FILTERS = {
 const PAGE_LIMIT = 10
 
 export function ApplicationsPage() {
-  const { refreshTick, triggerRefresh, openAddModal, openEditModal, openDetailModal, openDeleteModal } =
+  const { refreshTick, triggerRefresh, openAddModal, openEditModal, openDetailModal, openDeleteModal, showToast } =
     useOutletContext()
   const [searchParams, setSearchParams] = useSearchParams()
+  const [exportOpen, setExportOpen] = useState(false)
 
   const initialStatus = searchParams.get('status') || ''
   const validInitialStatus = APPLICATION_STATUSES.includes(initialStatus) ? initialStatus : ''
@@ -161,6 +163,15 @@ export function ApplicationsPage() {
 
           <button
             type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Export</span>
+          </button>
+
+          <button
+            type="button"
             onClick={openAddModal}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 sm:hidden"
           >
@@ -192,6 +203,21 @@ export function ApplicationsPage() {
         onClearFilters={handleClearFilters}
         onPageChange={setPage}
         showPagination
+      />
+
+      <ExportModal
+        isOpen={exportOpen}
+        onClose={() => setExportOpen(false)}
+        initialDataset="applications"
+        initialFilters={{
+          search: filters.search,
+          status: filters.status,
+          workMode: filters.workMode,
+        }}
+        sortBy={filters.sortBy}
+        order={filters.order}
+        allowDatasetSwitch={false}
+        onSuccess={(msg) => showToast?.(msg, 'success')}
       />
     </div>
   )

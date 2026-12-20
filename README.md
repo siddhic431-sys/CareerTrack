@@ -246,6 +246,15 @@ Protected endpoints authenticate via the **`ct_access` HttpOnly cookie** (sent a
 | `POST` | `/api/notifications/reconcile` | Idempotent generation of due in-app notifications + 90-day retention pruning |
 | `PATCH` | `/api/notifications/:id/read` | Mark single notification read (persistent) |
 | `PATCH` | `/api/notifications/read-all` | Mark all notifications read |
+| `GET` | `/api/reports/summary` | Unified owner-scoped summary for `/reports` & printable report (`range=7d\|30d\|90d\|all\|custom`) |
+| `POST` | `/api/exports/preview` | Exact record count, allowlisted columns & limit check before downloading |
+| `POST` | `/api/exports/applications` | Formula-safe CSV export of all matching applications (filters, columns, opt-in sensitive fields) |
+| `POST` | `/api/exports/interviews` | Formula-safe CSV export of interviews (optional meeting URL/interviewer/notes) |
+| `POST` | `/api/exports/reminders` | Read-only CSV export of reminders (never mutates records or emits notifications) |
+| `POST` | `/api/exports/resumes` | Resume metadata & linked outcome CSV export (no binary files or extracted text) |
+| `POST` | `/api/exports/analyses` | Saved match analyses CSV export (`Estimated Alignment Score` label) |
+| `POST` | `/api/exports/analytics` | Tabular analytics summary CSV strictly matching `/api/applications/analytics` |
+| `POST` | `/api/exports/personal-data` | Password-confirmed versioned JSON export (`3 req / 15m`; excludes auth secrets & binary resumes) |
 
 Responses follow a consistent envelope:
 - Success: `{ success: true, message?, data, pagination? }`
@@ -330,6 +339,23 @@ All analytics calculations use **UTC** date boundaries and **`effectiveDate = ap
 - **Positive Outcome Rate:** `(Assessment + Interview + Offer) / Outcome Denominator × 100` *(renamed from Response Rate; backward-compatible `responseRate` key kept on `/stats`)*
 - **Weekly Goal & Trends:** Uses ISO weeks **Monday `00:00Z` – Sunday `23:59Z`**. Default goal is `10` applications/week, customizable per user (`1–100`).
 - **Known Limitation:** `JobApplication` stores only each record's **current** `status` — not historical status-transition timestamps or whether a rejection came from an employer response. Metrics therefore reflect current-stage snapshots, not historical funnel conversion rates or exact employer response rates.
+
+## Reports, CSV Exports & Printable Progress View
+
+- **Workspace Route (`/reports`):** Combines date-range analytics summaries, application activity chart, status distribution, interview outcome summary, live reminder/follow-up summary, resume usage table, saved match analyzer summary, CSV download controls, and a **Print / Save as PDF** button (uses the browser's native print dialog — no heavyweight server-side PDF service). Print-specific `@media print` CSS hides sidebar, top bar, and interactive buttons while supporting A4 and Letter layouts.
+- **Reusable `ExportModal`:** Accessible from `/reports`, `/applications`, `/interviews`, `/reminders`, `/resumes`, `/analyzer`, and `/analytics`. Supports dataset selection, date ranges, **Export Filtered Results (all matching pages)** vs. **Export All**, column selection (`Select all` / `Clear`), timestamp format (`ISO 8601 UTC` or local timezone), UTF-8 BOM toggle (Excel compatibility), live exact preview counts, and explicit opt-in for sensitive optional text columns (private notes, contact info, meeting URLs, full job descriptions).
+- **CSV Generation & Formula Injection Protection (`server/utils/csvGenerator.js`):**
+  - Strictly RFC 4180-compatible (escapes commas, double quotes, and multiline values with CRLF row endings).
+  - UTF-8 encoded with optional BOM (`EF BB BF`) for Excel.
+  - **Spreadsheet Formula Injection Defense:** Any string cell starting with `=`, `+`, `-`, `@`, `|`, `%` (including after leading whitespace, BOM, or hidden zero-width characters) or starting with an ASCII control character (`\t`, `\r`, `\n`, `< 0x20`) is prefixed with a single quote (`'`). Genuine finite numbers remain numeric literals. Note that this safety prefix may visibly prepend `'` in certain text fields when opened in spreadsheet tools.
+  - Filenames and `Content-Disposition` headers are sanitized to prevent traversal and CR/LF header injection (`attachment; filename=...; filename*=UTF-8''...`).
+- **Export Resource Limits (Render 512 MB Friendly):**
+  - Max **5,000 rows** per CSV export (cursor-batched, never silently truncated — returns `413` if exceeded).
+  - Max **10 MB** generated export payload (enforced incrementally while buffering — returns `413` if exceeded).
+  - Max **3 concurrent exports** globally (`503` when saturated; resources released on client disconnect).
+  - Rate limits: **10 CSV exports / 15 min** per user; **3 personal data JSON exports / 15 min** per user.
+- **Personal Data JSON Export (`Settings → Data & Privacy`):** Requires **current-password confirmation** and CSRF token. Returns a versioned JSON archive (`exportVersion: "1.0.0"`) with explicit `included`/`excluded` manifests. Strictly excludes password hashes, raw/hashed refresh tokens, JWT secrets, auth internals, binary resume files, and full extracted resume text. *(This is a convenience export, not a complete database backup.)*
+- **Known Limitations:** Automated browser visual checks and live Render HTTPS production verification remain deferred to Step 3.11 / pre-release.
 
 ## Production Deployment (Render Single Service)
 

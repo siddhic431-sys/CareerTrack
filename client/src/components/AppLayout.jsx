@@ -23,6 +23,7 @@ const ROUTE_TITLES = {
   '/resumes': 'Resumes',
   '/analyzer': 'Resume Analyzer',
   '/analytics': 'Analytics',
+  '/reports': 'Reports & Exports',
   '/settings': 'Settings',
 }
 
@@ -263,7 +264,7 @@ export function AppLayout() {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Desktop collapsible sidebar */}
       <aside
-        className={`hidden border-r border-slate-200/80 bg-white transition-[width] duration-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block ${
+        className={`no-print hidden border-r border-slate-200/80 bg-white transition-[width] duration-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block ${
           sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-64'
         }`}
       >
@@ -276,15 +277,17 @@ export function AppLayout() {
       </aside>
 
       {/* Mobile slide-over drawer */}
-      <MobileNavigation
-        open={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-        user={user}
-        onLogout={handleLogout}
-      />
+      <div className="no-print">
+        <MobileNavigation
+          open={mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+          user={user}
+          onLogout={handleLogout}
+        />
+      </div>
 
       <div
-        className={`flex min-h-screen flex-col transition-[padding] duration-200 ${
+        className={`print-reset-layout flex min-h-screen flex-col transition-[padding] duration-200 ${
           sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
         }`}
       >

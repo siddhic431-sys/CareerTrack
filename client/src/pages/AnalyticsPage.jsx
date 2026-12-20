@@ -3,6 +3,7 @@ import { useNavigate, useOutletContext } from 'react-router-dom'
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   FlaskConical,
   Layers,
   Percent,
@@ -13,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { EmptyState } from '../components/EmptyState'
+import { ExportModal } from '../components/exports/ExportModal'
 import { StatCardSkeleton } from '../components/LoadingSkeleton'
 import { StatCard } from '../components/StatCard'
 import { StatusBadge } from '../components/StatusBadge'
@@ -39,6 +41,7 @@ export function AnalyticsPage() {
   const [range, setRange] = useState('30d')
   const [customStart, setCustomStart] = useState('')
   const [customEnd, setCustomEnd] = useState('')
+  const [exportOpen, setExportOpen] = useState(false)
 
   const queryKey = `${refreshTick}|${range}|${customStart}|${customEnd}`
   const [analyticsState, setAnalyticsState] = useState({ key: null, data: null, error: '' })
@@ -174,11 +177,19 @@ export function AnalyticsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-slate-500">
           Real-time snapshots of your job search pipeline, weekly targets, and follow-ups. Current
           statuses are shown — historical stage conversion funnels are not fabricated.
         </p>
+        <button
+          type="button"
+          onClick={() => setExportOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <Download className="h-4 w-4" aria-hidden="true" />
+          Export Report CSV
+        </button>
       </div>
 
       <DateRangeFilter
@@ -322,6 +333,17 @@ export function AnalyticsPage() {
           />
         </>
       )}
+
+      <ExportModal
+        isOpen={exportOpen}
+        onClose={() => setExportOpen(false)}
+        initialDataset="analytics"
+        initialRange={range}
+        initialStartDate={customStart}
+        initialEndDate={customEnd}
+        allowDatasetSwitch={false}
+        onSuccess={(msg) => showToast?.(msg, 'success')}
+      />
     </div>
   )
 }

@@ -22,6 +22,7 @@ const interviewRoutes = require("./routes/interviewRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const reminderRoutes = require("./routes/reminderRoutes");
 const resumeRoutes = require("./routes/resumeRoutes");
+const { reportRouter, exportRouter } = require("./routes/reportExportRoutes");
 const { recoverStalePendingExtractions } = require("./controllers/resumeController");
 
 const CLIENT_DIST_DIR = path.resolve(__dirname, "..", "client", "dist");
@@ -139,6 +140,8 @@ const createApp = ({ serveClient = process.env.NODE_ENV === "production" } = {})
   app.use("/api/notifications", noStoreCache, csrfProtection, notificationRoutes);
   app.use("/api/resumes", noStoreCache, csrfProtection, resumeRoutes);
   app.use("/api/analyses", noStoreCache, csrfProtection, analysisRoutes);
+  app.use("/api/reports", noStoreCache, csrfProtection, reportRouter);
+  app.use("/api/exports", noStoreCache, csrfProtection, exportRouter);
 
   // Serve compiled React frontend & Express 5-safe SPA fallback (never intercepts /api routes)
   if (shouldServeClient) {

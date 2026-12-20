@@ -36,7 +36,7 @@ export function Header({
   const firstName = user?.name?.trim()?.split(/\s+/)[0] || 'Account'
 
   return (
-    <header className="sticky top-0 z-20 h-16 border-b border-slate-200/80 bg-white/95 backdrop-blur-sm">
+    <header className="no-print sticky top-0 z-20 h-16 border-b border-slate-200/80 bg-white/95 backdrop-blur-sm">
       <div className="flex h-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <button

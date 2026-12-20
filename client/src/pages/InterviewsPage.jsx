@@ -4,11 +4,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   Plus,
   RefreshCw,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { ExportModal } from '../components/exports/ExportModal'
 import { CalendarAgendaView } from '../components/interviews/CalendarAgendaView'
 import { CalendarMonthView } from '../components/interviews/CalendarMonthView'
 import { CalendarWeekView } from '../components/interviews/CalendarWeekView'
@@ -65,6 +67,7 @@ export function InterviewsPage() {
   const [detailBusy, setDetailBusy] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 60000)
@@ -274,6 +277,15 @@ export function InterviewsPage() {
 
           <button
             type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export
+          </button>
+
+          <button
+            type="button"
             onClick={() => openScheduleModal()}
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white shadow-xs hover:bg-indigo-700"
           >
@@ -463,6 +475,15 @@ export function InterviewsPage() {
           </div>
         </div>
       )}
+
+      <ExportModal
+        isOpen={exportOpen}
+        onClose={() => setExportOpen(false)}
+        initialDataset="interviews"
+        initialFilters={statusFilter ? { status: statusFilter } : null}
+        allowDatasetSwitch={false}
+        onSuccess={(msg) => showToast?.(msg, 'success')}
+      />
     </div>
   )
 }

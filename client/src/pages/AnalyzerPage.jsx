@@ -1,7 +1,8 @@
-import { AlertCircle, Eye, GitCompare, History, Sparkles, Trash2 } from 'lucide-react'
+import { AlertCircle, Download, Eye, GitCompare, History, Sparkles, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { AnalysisResultView } from '../components/analyzer/AnalysisResultView'
+import { ExportModal } from '../components/exports/ExportModal'
 import { useAuth } from '../hooks/useAuth'
 import { analysesApi } from '../services/analyses'
 import { applicationsApi } from '../services/applications'
@@ -37,6 +38,7 @@ export function AnalyzerPage() {
   const [compareIds, setCompareIds] = useState([])
   const [compareResult, setCompareResult] = useState(null)
   const [comparing, setComparing] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -186,7 +188,16 @@ export function AnalyzerPage() {
             Local, privacy-preserving rule-based analysis. Your resume and job description never leave CareerTrack.
           </p>
         </div>
-        <div className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export CSV
+          </button>
+          <div className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1">
           {[
             ['analyze', 'Analyze', Sparkles],
             ['compare', 'Compare', GitCompare],
@@ -209,6 +220,7 @@ export function AnalyzerPage() {
               {label}
             </button>
           ))}
+          </div>
         </div>
       </div>
 
@@ -446,6 +458,14 @@ export function AnalyzerPage() {
           )}
         </div>
       )}
+
+      <ExportModal
+        isOpen={exportOpen}
+        onClose={() => setExportOpen(false)}
+        initialDataset="analyses"
+        allowDatasetSwitch={false}
+        onSuccess={(msg) => showToast?.(msg, 'success')}
+      />
     </div>
   )
 }

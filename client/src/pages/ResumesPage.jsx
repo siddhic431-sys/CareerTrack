@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { ExportModal } from '../components/exports/ExportModal'
 import { ResumeDetailModal } from '../components/resumes/ResumeDetailModal'
 import { ResumeUploadModal } from '../components/resumes/ResumeUploadModal'
 import {
@@ -43,6 +44,7 @@ export function ResumesPage() {
   const [detailId, setDetailId] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
 
   useEffect(() => {
     const t = setTimeout(() => setSearch(searchInput.trim()), 250)
@@ -162,18 +164,28 @@ export function ResumesPage() {
             Store tailored PDF &amp; DOCX versions privately inside MongoDB (up to 5 files, 2 MB each, 10 MB total).
           </p>
         </div>
-        <button
-          type="button"
-          disabled={quotaFull}
-          onClick={() => {
-            setUploadPrefill(null)
-            setUploadOpen(true)
-          }}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
-        >
-          <FileUp className="h-4 w-4" aria-hidden="true" />
-          Upload Resume
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            disabled={quotaFull}
+            onClick={() => {
+              setUploadPrefill(null)
+              setUploadOpen(true)
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+          >
+            <FileUp className="h-4 w-4" aria-hidden="true" />
+            Upload Resume
+          </button>
+        </div>
       </div>
 
       {/* Summary cards */}
@@ -455,6 +467,14 @@ export function ResumesPage() {
           </div>
         </div>
       )}
+
+      <ExportModal
+        isOpen={exportOpen}
+        onClose={() => setExportOpen(false)}
+        initialDataset="resumes"
+        allowDatasetSwitch={false}
+        onSuccess={(msg) => showToast?.(msg, 'success')}
+      />
     </div>
   )
 }

@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  Download,
   Pencil,
   Plus,
   RefreshCw,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { ExportModal } from '../components/exports/ExportModal'
 import { ReminderFormModal } from '../components/reminders/ReminderFormModal'
 import { SnoozeModal } from '../components/reminders/SnoozeMenuModal'
 import {
@@ -67,6 +69,7 @@ export function RemindersPage() {
   const [snoozeTarget, setSnoozeTarget] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
 
   // Debounce search
   useEffect(() => {
@@ -298,6 +301,14 @@ export function RemindersPage() {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export
+          </button>
           <button
             type="button"
             onClick={() => handleOpenNew(null)}
@@ -737,6 +748,15 @@ export function RemindersPage() {
           </div>
         </div>
       )}
+
+      <ExportModal
+        isOpen={exportOpen}
+        onClose={() => setExportOpen(false)}
+        initialDataset="reminders"
+        initialFilters={statusFilter ? { status: statusFilter } : null}
+        allowDatasetSwitch={false}
+        onSuccess={(msg) => showToast?.(msg, 'success')}
+      />
     </div>
   )
 }
