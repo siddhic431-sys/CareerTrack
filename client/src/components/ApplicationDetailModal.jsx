@@ -271,6 +271,15 @@ export function ApplicationDetailModal({
                       '—'
                     )}
                   </DetailItem>
+                  <DetailItem label="Linked Resume">
+                    {application.resume && typeof application.resume === 'object' ? (
+                      <span className="font-medium text-indigo-700">
+                        {application.resume.title} ({application.resume.versionLabel || 'v1'})
+                      </span>
+                    ) : (
+                      'None linked'
+                    )}
+                  </DetailItem>
                 </dl>
 
                 <div>

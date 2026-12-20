@@ -3,7 +3,10 @@ const path = require("node:path");
 
 const WORKER_PATH = path.join(__dirname, "resumeExtractorWorker.js");
 const PARSE_TIMEOUT_MS = 10000;
-const MAX_CONCURRENT_JOBS = 2;
+// Render free-tier (512 MB RSS): run ONE isolated extraction worker at a time with bounded queue
+const MAX_CONCURRENT_JOBS = 1;
+const MAX_QUEUE_SIZE = 5;
+const WORKER_MAX_OLD_SPACE_MB = 128;
 
 let activeJobs = 0;
 const queue = [];
@@ -12,7 +15,7 @@ const runInIsolatedWorker = ({ buffer, fileType, timeoutMs = PARSE_TIMEOUT_MS })
   new Promise((resolve) => {
     let settled = false;
     const child = fork(WORKER_PATH, [], {
-      execArgv: ["--max-old-space-size=192"],
+      execArgv: [`--max-old-space-size=${WORKER_MAX_OLD_SPACE_MB}`],
       stdio: ["ignore", "ignore", "ignore", "ipc"],
     });
 
@@ -65,7 +68,11 @@ const runInIsolatedWorker = ({ buffer, fileType, timeoutMs = PARSE_TIMEOUT_MS })
       }
     });
 
-    child.send({ fileType, dataBase64: buffer.toString("base64") });
+    try {
+      child.send({ fileType, dataBase64: buffer.toString("base64") });
+    } catch {
+      finish({ status: "Failed", text: "", pageCount: null, errorCode: "IPC_ERROR" });
+    }
   });
 
 const drainQueue = () => {
@@ -83,16 +90,28 @@ const drainQueue = () => {
 
 /**
  * Extracts plain text from an untrusted PDF/DOCX buffer inside an isolated child process
- * bounded by concurrency (2), heap size (192MB), page count (30), text length (100k), and timeout (10s).
+ * bounded by concurrency (1), queue size (5), heap size (128MB), page count (30), text length (100k),
+ * and hard timeout (10s). Excess queued work is rejected gracefully (file remains downloadable).
  */
-const extractResumeText = (buffer, fileType, options = {}) =>
-  new Promise((resolve) => {
+const extractResumeText = (buffer, fileType, options = {}) => {
+  if (activeJobs >= MAX_CONCURRENT_JOBS && queue.length >= MAX_QUEUE_SIZE) {
+    return Promise.resolve({
+      status: "Failed",
+      text: "",
+      pageCount: null,
+      errorCode: "EXTRACTION_QUEUE_FULL",
+    });
+  }
+  return new Promise((resolve) => {
     queue.push({ params: { buffer, fileType, ...options }, resolve });
     drainQueue();
   });
+};
 
 module.exports = {
   extractResumeText,
   PARSE_TIMEOUT_MS,
   MAX_CONCURRENT_JOBS,
+  MAX_QUEUE_SIZE,
+  WORKER_MAX_OLD_SPACE_MB,
 };

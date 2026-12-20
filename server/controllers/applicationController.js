@@ -789,7 +789,9 @@ const getApplicationById = async (req, res) => {
   const application = await JobApplication.findOne({
     _id: req.params.id,
     owner: req.user.id,
-  }).lean();
+  })
+    .populate("resume", "_id title versionLabel fileType isDefault")
+    .lean();
 
   if (!application) {
     throw createHttpError(404, "Job application not found");

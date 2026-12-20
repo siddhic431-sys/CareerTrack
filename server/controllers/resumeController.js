@@ -174,8 +174,13 @@ const uploadResume = async (req, res) => {
     throw err;
   }
 
-  // Extract plain text in isolated child worker (never blocks main event loop; file remains downloadable on failure)
-  const extraction = await extractResumeText(req.file.buffer, validated.fileType);
+  // Extract plain text in isolated child worker; wrap defensively so jobs never stay Pending forever
+  let extraction;
+  try {
+    extraction = await extractResumeText(req.file.buffer, validated.fileType);
+  } catch {
+    extraction = { status: "Failed", text: "", pageCount: null, errorCode: "EXTRACTION_FAILED" };
+  }
 
   const finalized = await Resume.findOneAndUpdate(
     { _id: created._id, owner: ownerId },
@@ -406,12 +411,12 @@ const downloadResume = async (req, res) => {
     : Buffer.from(fileDoc.data.buffer || fileDoc.data);
 
   const safeAscii = resume.originalFileName.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
-  const isInlinePdf = req.query.inline === "true" && resume.fileType === "pdf";
 
+  // Always serve binary resume downloads strictly as attachments (never execute inline PDF content)
   res.setHeader("Content-Type", resume.mimeType);
   res.setHeader(
     "Content-Disposition",
-    `${isInlinePdf ? "inline" : "attachment"}; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(resume.originalFileName)}`
+    `attachment; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(resume.originalFileName)}`
   );
   res.setHeader("Content-Length", String(rawBuffer.length));
   res.setHeader("X-Content-Type-Options", "nosniff");

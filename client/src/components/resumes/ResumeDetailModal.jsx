@@ -15,7 +15,6 @@ export function ResumeDetailModal({
   const [resume, setResume] = useState(null)
   const [linkedApps, setLinkedApps] = useState([])
   const [extracted, setExtracted] = useState(null)
-  const [pdfUrl, setPdfUrl] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -64,13 +63,6 @@ export function ResumeDetailModal({
     }
   }, [resumeId])
 
-  // Revoke temporary object URL cleanly whenever preview URL changes or modal closes
-  useEffect(() => {
-    return () => {
-      if (pdfUrl) URL.revokeObjectURL(pdfUrl)
-    }
-  }, [pdfUrl])
-
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape' && !busy) onClose()
@@ -88,19 +80,6 @@ export function ResumeDetailModal({
     a.download = resume.originalFileName || `${resume.title}.${resume.fileType}`
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-
-  const handleLoadPdfPreview = async () => {
-    if (!resume || resume.fileType !== 'pdf' || pdfUrl) return
-    setBusy(true)
-    try {
-      const blob = await resumesApi.fetchBlob(resume._id, { inline: true })
-      setPdfUrl(URL.createObjectURL(blob))
-    } catch (err) {
-      setError(err?.message || 'Unable to load PDF preview.')
-    } finally {
-      setBusy(false)
-    }
   }
 
   const handleSaveMeta = async (e) => {
@@ -209,10 +188,7 @@ export function ResumeDetailModal({
             <button
               key={id}
               type="button"
-              onClick={() => {
-                setTab(id)
-                if (id === 'preview' && resume?.fileType === 'pdf') void handleLoadPdfPreview()
-              }}
+              onClick={() => setTab(id)}
               className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
                 tab === id
                   ? 'border-indigo-600 text-indigo-700'
@@ -353,15 +329,10 @@ export function ResumeDetailModal({
                 </button>
               </div>
 
-              {resume.fileType === 'pdf' && pdfUrl && (
-                <div className="overflow-hidden rounded-xl border border-slate-200">
-                  <iframe
-                    src={pdfUrl}
-                    title={`Preview of ${resume.title}`}
-                    className="h-80 w-full bg-slate-50"
-                  />
-                </div>
-              )}
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-[11px] text-slate-500">
+                For security, files are previewed as escaped plain text instead of inline browser
+                PDF embeds. Use <strong>Download</strong> to view the original formatted document.
+              </div>
 
               <div>
                 <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
