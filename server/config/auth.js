@@ -70,11 +70,15 @@ const getJwtConfig = () => {
 };
 
 /**
- * Signs a short-lived access JWT containing sub, type, and server-side authVersion (ver).
+ * Signs a short-lived access JWT containing sub, type, authVersion (ver), and optional session familyId (sid).
  */
-const signAccessToken = (userId, authVersion = 0) => {
+const signAccessToken = (userId, authVersion = 0, sessionFamilyId = null) => {
   const { secret, accessExpiresIn } = getJwtConfig();
-  return jwt.sign({ sub: String(userId), type: "access", ver: authVersion }, secret, {
+  const payload = { sub: String(userId), type: "access", ver: authVersion };
+  if (typeof sessionFamilyId === "string" && sessionFamilyId) {
+    payload.sid = sessionFamilyId;
+  }
+  return jwt.sign(payload, secret, {
     algorithm: JWT_ALGORITHM,
     expiresIn: accessExpiresIn,
   });

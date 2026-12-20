@@ -1,7 +1,8 @@
 import { AlertCircle, ArrowRight, CalendarDays, RefreshCw } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getInterviewStatusStyle } from '../constants/interviews'
+import { useAuth } from '../hooks/useAuth'
 import {
   formatCountdown,
   formatInterviewDate,
@@ -16,7 +17,11 @@ export function DashboardUpcomingInterviews({
   error,
   onRetry,
 }) {
-  const timeZone = useMemo(() => getBrowserTimeZone(), [])
+  const { user } = useAuth()
+  const timeZone =
+    user?.timezone && user.timezone !== 'UTC' ? user.timezone : getBrowserTimeZone()
+  const timeFormat = user?.timeFormat || '12h'
+  const dateFormat = user?.dateFormat || 'MMM d, yyyy'
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   useEffect(() => {
@@ -102,11 +107,11 @@ export function DashboardUpcomingInterviews({
             </div>
             <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600 tabular-nums">
               <span className="font-medium text-slate-800">
-                {formatInterviewDate(nextInterview.startAt, timeZone)}
+                {formatInterviewDate(nextInterview.startAt, timeZone, dateFormat)}
               </span>
               <span>·</span>
               <span>
-                {formatInterviewTime(nextInterview.startAt, timeZone)} ({timeZone})
+                {formatInterviewTime(nextInterview.startAt, timeZone, timeFormat)} ({timeZone})
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -135,10 +140,10 @@ export function DashboardUpcomingInterviews({
                   </div>
                   <div className="shrink-0 text-right text-[11px] tabular-nums">
                     <p className="font-medium text-slate-700">
-                      {formatInterviewDate(item.startAt, timeZone)}
+                      {formatInterviewDate(item.startAt, timeZone, dateFormat)}
                     </p>
                     <p className="text-slate-500">
-                      {formatInterviewTime(item.startAt, timeZone)}
+                      {formatInterviewTime(item.startAt, timeZone, timeFormat)}
                     </p>
                   </div>
                 </li>

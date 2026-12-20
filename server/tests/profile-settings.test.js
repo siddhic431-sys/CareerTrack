@@ -268,6 +268,8 @@ describe("Profile, preferences, password change, sessions & transactional accoun
     // Bob cannot revoke Alice's session
     assert.equal((await req(jarB, "DELETE", `/api/auth/sessions/${otherSess.id}`)).status, 404);
     assert.equal((await req(jarA1, "DELETE", `/api/auth/sessions/${otherSess.id}`)).status, 200);
+    // Both access JWT and refresh cookie from the revoked session are immediately rejected!
+    assert.equal((await req(jarA2, "GET", "/api/auth/me")).status, 401);
     assert.equal((await req(jarA2, "POST", "/api/auth/refresh")).status, 401);
 
     // 4. Password change invalidates old access token & refresh sessions immediately

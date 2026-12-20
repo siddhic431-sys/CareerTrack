@@ -52,9 +52,21 @@ export const getTimeInputInTimeZone = (value, timeZone) => {
   return `${pad2(p.hour)}:${pad2(p.minute)}`
 }
 
-export const formatInterviewDate = (value, timeZone) => {
+export const formatInterviewDate = (value, timeZone, dateFormat = 'MMM d, yyyy') => {
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
+  if (dateFormat === 'yyyy-MM-dd') {
+    const p = getZonedParts(date, timeZone)
+    return p ? `${p.year}-${pad2(p.month)}-${pad2(p.day)}` : '—'
+  }
+  if (dateFormat === 'dd/MM/yyyy') {
+    const p = getZonedParts(date, timeZone)
+    return p ? `${pad2(p.day)}/${pad2(p.month)}/${p.year}` : '—'
+  }
+  if (dateFormat === 'MM/dd/yyyy') {
+    const p = getZonedParts(date, timeZone)
+    return p ? `${pad2(p.month)}/${pad2(p.day)}/${p.year}` : '—'
+  }
   return new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
     month: 'short',
@@ -64,12 +76,13 @@ export const formatInterviewDate = (value, timeZone) => {
   }).format(date)
 }
 
-export const formatInterviewTime = (value, timeZone) => {
+export const formatInterviewTime = (value, timeZone, timeFormat = '12h') => {
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
-  return new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
+  return new Intl.DateTimeFormat(timeFormat === '24h' ? 'en-GB' : 'en-US', {
+    hour: timeFormat === '24h' ? '2-digit' : 'numeric',
     minute: '2-digit',
+    hour12: timeFormat !== '24h',
     timeZone,
   }).format(date)
 }

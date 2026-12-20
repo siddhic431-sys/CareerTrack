@@ -1,7 +1,7 @@
 import { AlertCircle, ArrowRight, Bell, CheckCircle2, RefreshCw } from 'lucide-react'
-import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { getPriorityStyle } from '../constants/reminders'
+import { useAuth } from '../hooks/useAuth'
 import {
   formatInterviewDate,
   formatInterviewTime,
@@ -16,7 +16,11 @@ export function DashboardRemindersCard({
   onQuickComplete,
   completing = false,
 }) {
-  const timeZone = useMemo(() => getBrowserTimeZone(), [])
+  const { user } = useAuth()
+  const timeZone =
+    user?.timezone && user.timezone !== 'UTC' ? user.timezone : getBrowserTimeZone()
+  const timeFormat = user?.timeFormat || '12h'
+  const dateFormat = user?.dateFormat || 'MMM d, yyyy'
   const counts = summary?.counts || { overdue: 0, dueToday: 0, upcoming: 0, completed: 0 }
   const nextReminder = summary?.nextReminder || null
   const priorityStyle = nextReminder ? getPriorityStyle(nextReminder.priority) : null
@@ -88,8 +92,8 @@ export function DashboardRemindersCard({
                     {nextReminder.title}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    {formatInterviewDate(nextReminder.effectiveDueAt, timeZone)} ·{' '}
-                    {formatInterviewTime(nextReminder.effectiveDueAt, timeZone)}
+                    {formatInterviewDate(nextReminder.effectiveDueAt, timeZone, dateFormat)} ·{' '}
+                    {formatInterviewTime(nextReminder.effectiveDueAt, timeZone, timeFormat)}
                   </p>
                 </div>
                 {onQuickComplete && (

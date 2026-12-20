@@ -75,7 +75,7 @@ const issueSessionCookies = async (
   familyId = crypto.randomUUID()
 ) => {
   const { refreshMaxAgeMs } = getJwtConfig();
-  const accessToken = signAccessToken(userId, authVersion);
+  const accessToken = signAccessToken(userId, authVersion, familyId);
   const refreshToken = generateOpaqueToken(48);
   const tokenHash = hashToken(refreshToken);
 
@@ -216,7 +216,7 @@ const refresh = async (req, res) => {
     lastActiveAt: now,
   });
 
-  const nextAccessToken = signAccessToken(user._id, user.authVersion || 0);
+  const nextAccessToken = signAccessToken(user._id, user.authVersion || 0, existingSession.familyId);
   setAuthCookies(res, nextAccessToken, nextRefreshToken);
 
   return res.status(200).json({

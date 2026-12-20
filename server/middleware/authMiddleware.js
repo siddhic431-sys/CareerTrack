@@ -2,6 +2,7 @@ const { rateLimit } = require("express-rate-limit");
 const mongoose = require("mongoose");
 const { ACCESS_COOKIE_NAME, verifyAccessToken } = require("../config/auth");
 const { User } = require("../models/User");
+const { RefreshSession } = require("../models/RefreshSession");
 
 const createAuthError = (message) => {
   const error = new Error(message);
@@ -92,8 +93,22 @@ const requireAuth = async (req, _res, next) => {
     return next(createAuthError("Session has been revoked. Please sign in again."));
   }
 
+  // Per-session revocation check when access token carries a session familyId (sid)
+  if (typeof payload.sid === "string" && payload.sid) {
+    const activeSession = await RefreshSession.exists({
+      user: userId,
+      familyId: payload.sid,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    });
+    if (!activeSession) {
+      return next(createAuthError("Session has been revoked. Please sign in again."));
+    }
+  }
+
   req.user = user.toSafeObject();
   req.authVersion = userVersion;
+  req.sessionFamilyId = typeof payload.sid === "string" ? payload.sid : null;
   return next();
 };
 

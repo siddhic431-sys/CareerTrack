@@ -1,6 +1,7 @@
 import { Bell, CheckCheck, Clock } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../../hooks/useAuth'
 import { notificationsApi } from '../../services/notifications'
 import {
   formatInterviewDate,
@@ -11,7 +12,11 @@ import {
 const POLL_INTERVAL_MS = 120000 // 2 minutes while tab is visible
 
 export function NotificationBell({ refreshSignal = 0 }) {
-  const timeZone = useMemo(() => getBrowserTimeZone(), [])
+  const { user } = useAuth()
+  const timeZone =
+    user?.timezone && user.timezone !== 'UTC' ? user.timezone : getBrowserTimeZone()
+  const timeFormat = user?.timeFormat || '12h'
+  const dateFormat = user?.dateFormat || 'MMM d, yyyy'
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -209,8 +214,8 @@ export function NotificationBell({ refreshSignal = 0 }) {
                         )}
                         <p className="mt-1 flex items-center gap-1 text-[10px] text-slate-400 tabular-nums">
                           <Clock className="h-3 w-3" aria-hidden="true" />
-                          {formatInterviewDate(item.occurredAt, timeZone)} ·{' '}
-                          {formatInterviewTime(item.occurredAt, timeZone)}
+                          {formatInterviewDate(item.occurredAt, timeZone, dateFormat)} ·{' '}
+                          {formatInterviewTime(item.occurredAt, timeZone, timeFormat)}
                         </p>
                       </div>
                       {!item.read && (
