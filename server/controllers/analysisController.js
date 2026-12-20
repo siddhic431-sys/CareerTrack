@@ -95,9 +95,14 @@ const createAnalysis = async (req, res) => {
   let saved;
   try {
     saved = await withTransaction(async (session) => {
-      // Guard against concurrent resume deletion creating orphaned analyses
-      const stillExists = await Resume.exists({ _id: resumeObjId, owner: ownerId }).session(session);
-      if (!stillExists) throw createHttpError(404, "Resume was deleted before analysis could be saved.");
+      // Perform a conditional WRITE on the Resume document inside the transaction so WiredTiger
+      // raises a write-conflict against any concurrent deleteResume (a read-only exists() would not).
+      const touched = await Resume.findOneAndUpdate(
+        { _id: resumeObjId, owner: ownerId, extractionStatus: "Ready" },
+        { $set: { lastAnalyzedAt: new Date() } },
+        { returnDocument: "after", projection: { _id: 1 }, session }
+      );
+      if (!touched) throw createHttpError(404, "Resume was deleted before analysis could be saved.");
 
       await AnalysisQuota.updateOne(
         { owner: ownerId },

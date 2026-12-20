@@ -199,10 +199,14 @@ const uploadResume = async (req, res) => {
     .select("-extractedText")
     .lean();
 
+  if (!finalized) {
+    throw createHttpError(404, "Resume was deleted before text extraction completed.");
+  }
+
   return res.status(201).json({
     success: true,
     message: "Resume uploaded successfully",
-    data: { ...(finalized || created), linkedCount: 0 },
+    data: { ...finalized, linkedCount: 0 },
   });
 };
 
@@ -655,6 +659,29 @@ const deleteResume = async (req, res) => {
   });
 };
 
+const STALE_PENDING_MS = 2 * 60 * 1000;
+
+/**
+ * Recovers resumes left in "Pending" extraction status after an interrupted server restart/crash.
+ * Marks only records older than STALE_PENDING_MS as Failed ("EXTRACTION_INTERRUPTED").
+ */
+const recoverStalePendingExtractions = async (maxAgeMs = STALE_PENDING_MS) => {
+  const cutoff = new Date(Date.now() - maxAgeMs);
+  const res = await Resume.updateMany(
+    {
+      extractionStatus: "Pending",
+      uploadedAt: { $lte: cutoff },
+    },
+    {
+      $set: {
+        extractionStatus: "Failed",
+        extractionErrorCode: "EXTRACTION_INTERRUPTED",
+      },
+    }
+  );
+  return res.modifiedCount || 0;
+};
+
 module.exports = {
   uploadResume,
   listResumes,
@@ -667,4 +694,6 @@ module.exports = {
   retryExtraction,
   getResumeApplications,
   deleteResume,
+  recoverStalePendingExtractions,
+  STALE_PENDING_MS,
 };

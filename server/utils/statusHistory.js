@@ -1,5 +1,6 @@
 const { JobApplication } = require("../models/JobApplication");
 const { StatusHistory } = require("../models/StatusHistory");
+const { Resume } = require("../models/Resume");
 const { withTransaction } = require("./transaction");
 const { syncApplicationFollowUpReminder } = require("./reminders");
 
@@ -44,6 +45,18 @@ const transitionApplicationAtomic = async ({
       .lean();
     if (!current) {
       return { kind: "not_found" };
+    }
+
+    // Write-lock any linked resume inside the transaction to serialize against concurrent deleteResume
+    if (extraSet && extraSet.resume) {
+      const touchedResume = await Resume.findOneAndUpdate(
+        { _id: extraSet.resume, owner: ownerId },
+        { $set: { lastLinkedAt: new Date() } },
+        { returnDocument: "after", projection: { _id: 1 }, session }
+      );
+      if (!touchedResume) {
+        return { kind: "resume_not_found" };
+      }
     }
 
     const currentVersion =

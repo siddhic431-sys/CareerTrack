@@ -22,6 +22,7 @@ const interviewRoutes = require("./routes/interviewRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const reminderRoutes = require("./routes/reminderRoutes");
 const resumeRoutes = require("./routes/resumeRoutes");
+const { recoverStalePendingExtractions } = require("./controllers/resumeController");
 
 const CLIENT_DIST_DIR = path.resolve(__dirname, "..", "client", "dist");
 
@@ -215,6 +216,14 @@ const startServer = async () => {
       );
     }
     await connectDB();
+    try {
+      const recovered = await recoverStalePendingExtractions();
+      if (recovered > 0) {
+        console.log(`Recovered ${recovered} stale pending resume extraction(s).`);
+      }
+    } catch (recErr) {
+      console.warn("Pending extraction recovery skipped:", recErr.message);
+    }
 
     process.on("SIGINT", () => shutdown("SIGINT", 0));
     process.on("SIGTERM", () => shutdown("SIGTERM", 0));

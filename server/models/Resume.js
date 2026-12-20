@@ -117,6 +117,14 @@ const resumeSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    lastAnalyzedAt: {
+      type: Date,
+      default: null,
+    },
+    lastLinkedAt: {
+      type: Date,
+      default: null,
+    },
     version: {
       type: Number,
       default: 0,

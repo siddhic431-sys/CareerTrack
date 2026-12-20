@@ -93,22 +93,25 @@ const requireAuth = async (req, _res, next) => {
     return next(createAuthError("Session has been revoked. Please sign in again."));
   }
 
-  // Per-session revocation check when access token carries a session familyId (sid)
-  if (typeof payload.sid === "string" && payload.sid) {
-    const activeSession = await RefreshSession.exists({
-      user: userId,
-      familyId: payload.sid,
-      revokedAt: null,
-      expiresAt: { $gt: new Date() },
-    });
-    if (!activeSession) {
-      return next(createAuthError("Session has been revoked. Please sign in again."));
-    }
+  // Mandatory per-session revocation check: reject legacy access tokens lacking sid
+  // so old tokens cannot bypass individual session revocation.
+  if (typeof payload.sid !== "string" || !payload.sid.trim()) {
+    return next(createAuthError("Session has expired. Please sign in again."));
+  }
+
+  const activeSession = await RefreshSession.exists({
+    user: userId,
+    familyId: payload.sid.trim(),
+    revokedAt: null,
+    expiresAt: { $gt: new Date() },
+  });
+  if (!activeSession) {
+    return next(createAuthError("Session has been revoked. Please sign in again."));
   }
 
   req.user = user.toSafeObject();
   req.authVersion = userVersion;
-  req.sessionFamilyId = typeof payload.sid === "string" ? payload.sid : null;
+  req.sessionFamilyId = payload.sid.trim();
   return next();
 };
 
