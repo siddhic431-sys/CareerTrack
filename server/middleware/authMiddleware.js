@@ -38,6 +38,20 @@ const refreshRateLimiter = rateLimit({
 });
 
 /**
+ * Strict rate limiter for sensitive account actions (password change, account deletion).
+ */
+const sensitiveActionRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many sensitive account requests. Please try again later.",
+  },
+});
+
+/**
  * Verifies the short-lived HttpOnly access cookie and attaches the authenticated user to req.user.
  */
 const requireAuth = async (req, _res, next) => {
@@ -71,12 +85,21 @@ const requireAuth = async (req, _res, next) => {
     return next(createAuthError("Account no longer exists"));
   }
 
+  // Server-side access token invalidation check via authVersion
+  const tokenVersion = typeof payload.ver === "number" ? payload.ver : 0;
+  const userVersion = typeof user.authVersion === "number" ? user.authVersion : 0;
+  if (tokenVersion !== userVersion) {
+    return next(createAuthError("Session has been revoked. Please sign in again."));
+  }
+
   req.user = user.toSafeObject();
+  req.authVersion = userVersion;
   return next();
 };
 
 module.exports = {
   authRateLimiter,
   refreshRateLimiter,
+  sensitiveActionRateLimiter,
   requireAuth,
 };

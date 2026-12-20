@@ -187,8 +187,18 @@ Protected endpoints authenticate via the **`ct_access` HttpOnly cookie** (sent a
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/auth/me` | Return the authenticated user's profile (incl. `weeklyGoal`) |
-| `PATCH` | `/api/auth/preferences` | Update authenticated user preferences (`weeklyGoal`: integer `1–100`, CSRF required) |
+| `GET` | `/api/auth/me` | Return the authenticated user's profile, preferences & avatar settings |
+| `GET` | `/api/auth/profile` | Fetch the authenticated user's profile fields |
+| `PATCH` | `/api/auth/profile` | Update allowlisted profile fields (`name`, `headline`, `bio`, `location`, URLs, `avatarColor`; email read-only) |
+| `GET` | `/api/auth/preferences` | Fetch career, regional & notification preferences |
+| `PATCH` | `/api/auth/preferences` | Update `weeklyGoal` (`1–100`), career prefs, `timezone`, `timeFormat`, `dateFormat`, and notification prefs (reconciles pending auto-reminders) |
+| `POST` | `/api/auth/change-password` | Verify current password, update hash, bump `authVersion`, revoke all sessions & clear cookies (rate-limited, CSRF) |
+| `GET` | `/api/auth/sessions` | List active sessions grouped by `familyId` (no raw tokens or hashes) |
+| `DELETE` | `/api/auth/sessions/:id` | Revoke one logical session family belonging to the authenticated user |
+| `POST` | `/api/auth/sessions/revoke-others` | Sign out all other active sessions |
+| `POST` | `/api/auth/sessions/revoke-all` | Bump `authVersion`, revoke all sessions & clear cookies |
+| `GET` | `/api/auth/privacy-summary` | Return real owner-scoped counts & account creation date |
+| `DELETE` | `/api/auth/account` | Permanently delete user + all owned records in one ACID transaction (requires password + `"DELETE MY ACCOUNT"`; rate-limited, CSRF) |
 | `GET` | `/api/applications/stats` | Aggregated counts, 30d activity, upcoming follow-ups & `positiveOutcomeRate` |
 | `GET` | `/api/applications/analytics` | Owner-scoped analytics (`range=7d\|30d\|90d\|all\|custom`, `startDate`, `endDate`) |
 | `GET` | `/api/applications` | List the authenticated user's applications (`search`, `status`, `workMode`, `sortBy`, `order`, `page`, `limit`) |
@@ -254,11 +264,17 @@ Responses follow a consistent envelope:
 - **Lifecycle vs. Derived States:** `Reminder` persists only `Pending`, `Completed`, and `Dismissed`. Display states (`Overdue`, `Due Today`, `Upcoming`, `Snoozed`) are derived at read time from `effectiveDueAt` (`snoozedUntil` when snoozed, else original `dueAt`) in the user's selected IANA timezone (`server/utils/reminders.js`).
 - **Snooze Rules:** Supports `15m`, `1h`, `tomorrow` (**09:00 local time** in the user's display timezone, DST-safe), `1w`, and `custom`. Snoozing preserves the original `dueAt`.
 - **Single Source of Truth & Auto-Reminders:**
-  - **Application follow-ups:** `JobApplication.nextFollowUpDate` is the sole source of truth (`deduplicationKey: app-followup:<id>`, due at **`09:00 UTC`** so the same calendar date is preserved across timezones `UTC-9` through `UTC+14`, e.g., `04:00/05:00` in `America/New_York` and `14:30` in `Asia/Kolkata`). Changing the date updates & reopens the reminder; closing (`Offer`, `Rejected`, `Withdrawn`) auto-dismisses pending reminders (`autoDismissed: true`); reopening restores auto-dismissed reminders while preserving manual user dismissals. Completing/dismissing a reminder preserves `nextFollowUpDate` for historical accuracy while **automatically excluding that settled follow-up from Dashboard & Analytics follow-up counts** until reopened or rescheduled.
-  - **Interview reminders:** Automatically creates `24h` prep (`iv-prep:<id>`) and `1h` reminder (`iv-rem:<id>`) for future `Scheduled` interviews (elapsed offsets are skipped). Rescheduling updates/reopens; completing/cancelling dismisses pending reminders.
+  - **Application follow-ups:** `JobApplication.nextFollowUpDate` is the sole source of truth (`deduplicationKey: app-followup:<id>`, anchored to **`09:00` local time in the user's saved IANA timezone** so the exact intended calendar date is preserved everywhere from `Pacific/Honolulu` UTC-10 through `Pacific/Kiritimati` UTC+14). Changing `timezone` safely re-anchors pending non-snoozed follow-up reminders. Changing `nextFollowUpDate` updates & reopens; closing (`Offer`, `Rejected`, `Withdrawn`) auto-dismisses (`autoDismissed: true`); reopening restores auto-dismissed reminders while preserving manual dismissals. Completing/dismissing preserves `nextFollowUpDate` while automatically excluding that settled follow-up from Dashboard & Analytics counts.
+  - **Interview reminders:** Automatically creates prep (default `24h`, customizable `6h–72h`) and short-notice reminder (default `1h`, customizable `15m–3h`) for future `Scheduled` interviews (elapsed offsets are skipped). Changing lead times reconciles pending non-snoozed reminders. Rescheduling updates/reopens; completing/cancelling dismisses pending reminders.
 - **Transactional Cascade Deletion:** Deleting an application atomically deletes its `StatusHistory`, `Interview`s, `Reminder`s, and `Notification`s. Deleting an interview atomically deletes its `Reminder`s and `Notification`s while preserving the application. Deleting a reminder atomically deletes its `Notification`s.
 - **In-App Notification Center:** Uses persistent `Notification` documents with unique `{ owner, deduplicationKey }` indexes to prevent duplicate notifications under concurrent reconciliation, plus a **90-day retention policy**. Reconciliation only emits notifications for due reminders **within the last 90 days** so pruned notifications are never repeatedly recreated as unread (older overdue reminders remain visible in `/reminders`). The header bell runs `POST /api/notifications/reconcile` on load and every **2 minutes while the browser tab is visible** (pausing when hidden).
 - **In-App-Only Limitation:** Notifications are **in-app only** — email, SMS, Web Push, and service-worker delivery are not implemented. Missed due reminders are reconciled and displayed when you return to CareerTrack.
+
+## User Profile, Security & Isolated Test Database
+
+- **Settings Sections (`/settings`):** Profile (with customizable initials avatar & read-only email), Career & Regional Preferences (shared single-source `weeklyGoal`, tags, work modes, employment types, IANA `timezone`, `12h`/`24h`, `dateFormat`), Notifications (category toggles & lead times — disabling stops new alerts without deleting reminders), Security (Change Password & Active Sessions grouped by family), and Data & Privacy (live counts & transactional Delete Account).
+- **Access-Token Invalidation (`authVersion`):** Access JWTs include `ver`. `requireAuth` checks `payload.ver === user.authVersion` on every protected request. Changing the password or calling `revoke-all` atomically increments `authVersion` and revokes all `RefreshSession` rows, invalidating existing access tokens immediately without a separate token blocklist.
+- **Isolated Local Testing (`MongoMemoryReplSet`):** `npm --prefix server test` runs every integration suite against an isolated, loopback-only (`127.0.0.1`) single-node WiredTiger replica set via `server/tests/helpers/testDb.js`. Tests **never** read `MONGO_URI` from `server/.env` and **never** fall back to Atlas (if `TEST_MONGO_URI` is set, non-loopback hosts fail closed). Run offline anytime with `npm --prefix server test`!
 
 ## Analytics Metrics, Definitions & Limitations
 

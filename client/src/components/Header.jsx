@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, LogOut, Menu, Plus, Settings, User } from 'lucide-react'
+import { ChevronDown, LogOut, Menu, Plus, Settings } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { NotificationBell } from './reminders/NotificationBell'
+import { UserAvatar } from './UserAvatar'
 
 export function Header({
   title,
@@ -72,9 +73,7 @@ export function Header({
               aria-haspopup="menu"
               className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white py-1.5 pr-2.5 pl-1.5 text-sm transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-200/80">
-                <User className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
+              <UserAvatar user={user} size="sm" />
               <span className="hidden max-w-[120px] truncate text-xs font-medium text-slate-700 sm:inline">
                 {firstName}
               </span>

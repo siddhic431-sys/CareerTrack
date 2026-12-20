@@ -94,6 +94,26 @@ export function AuthProvider({ children }) {
     return updatedUser
   }, [])
 
+  const updateProfile = useCallback(async (payload) => {
+    const res = await authApi.updateProfile(payload)
+    const updatedUser = res.data?.user
+    if (updatedUser) setUser(updatedUser)
+    return updatedUser
+  }, [])
+
+  const updatePreferences = useCallback(async (payload) => {
+    const res = await authApi.updatePreferences(payload)
+    const updatedUser = res.data?.user
+    if (updatedUser) setUser(updatedUser)
+    return updatedUser
+  }, [])
+
+  const clearLocalAuth = useCallback((message = '') => {
+    clearCsrfToken()
+    setUser(null)
+    setSessionMessage(message)
+  }, [])
+
   const value = useMemo(
     () => ({
       user,
@@ -104,9 +124,24 @@ export function AuthProvider({ children }) {
       register,
       logout,
       clearSessionMessage,
+      clearLocalAuth,
       updateWeeklyGoal,
+      updateProfile,
+      updatePreferences,
     }),
-    [user, loading, sessionMessage, login, register, logout, clearSessionMessage, updateWeeklyGoal],
+    [
+      user,
+      loading,
+      sessionMessage,
+      login,
+      register,
+      logout,
+      clearSessionMessage,
+      clearLocalAuth,
+      updateWeeklyGoal,
+      updateProfile,
+      updatePreferences,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

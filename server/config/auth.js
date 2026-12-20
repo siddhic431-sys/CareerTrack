@@ -70,11 +70,11 @@ const getJwtConfig = () => {
 };
 
 /**
- * Signs a short-lived access JWT containing only sub and type claims.
+ * Signs a short-lived access JWT containing sub, type, and server-side authVersion (ver).
  */
-const signAccessToken = (userId) => {
+const signAccessToken = (userId, authVersion = 0) => {
   const { secret, accessExpiresIn } = getJwtConfig();
-  return jwt.sign({ sub: String(userId), type: "access" }, secret, {
+  return jwt.sign({ sub: String(userId), type: "access", ver: authVersion }, secret, {
     algorithm: JWT_ALGORITHM,
     expiresIn: accessExpiresIn,
   });

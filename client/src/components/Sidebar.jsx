@@ -3,11 +3,11 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  User,
   X,
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { CORE_NAV_ITEMS, UPCOMING_NAV_ITEMS } from '../constants/navigation'
+import { UserAvatar } from './UserAvatar'
 
 export function Sidebar({
   collapsed = false,
@@ -159,20 +159,15 @@ export function Sidebar({
       <div className="border-t border-slate-100 p-3">
         {showLabels ? (
           <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 p-2.5 ring-1 ring-inset ring-slate-200/70">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-200/80">
-              <User className="h-4 w-4" aria-hidden="true" />
-            </span>
+            <UserAvatar user={user} size="md" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-slate-800">{user?.name}</p>
               <p className="truncate text-[11px] text-slate-500">{user?.email}</p>
             </div>
           </div>
         ) : (
-          <div
-            className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-200/80"
-            title={user?.name || 'Account'}
-          >
-            <User className="h-4 w-4" aria-hidden="true" />
+          <div className="mx-auto flex justify-center" title={user?.name || 'Account'}>
+            <UserAvatar user={user} size="md" />
           </div>
         )}
 

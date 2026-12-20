@@ -35,6 +35,10 @@ const refreshSessionSchema = new mongoose.Schema(
       default: "",
       maxlength: 256,
     },
+    lastActiveAt: {
+      type: Date,
+      default: Date.now,
+    },
   },
   {
     timestamps: true,

@@ -146,25 +146,43 @@ const computeSnoozeUntil = ({ preset, customDate, customTime, timezone, now = ne
 };
 
 /**
- * Computes canonical UTC reminder timestamp (09:00 UTC) for date-only JobApplication.nextFollowUpDate.
- * 09:00 UTC intentionally preserves the same calendar date across timezones UTC-9 through UTC+14
- * (e.g., 04:00/05:00 in America/New_York and 14:30 in Asia/Kolkata).
+ * Computes canonical UTC reminder timestamp representing 09:00 local time on the date-only
+ * YYYY-MM-DD key inside the user's saved IANA timezone.
+ * Preserves the exact intended local calendar date across every timezone (UTC-10 Honolulu,
+ * America/New_York DST, Asia/Kolkata, UTC+14 Kiritimati).
  */
-const getFollowUpDueAtUtc = (nextFollowUpDate) => {
+const getFollowUpDueAtUtc = (nextFollowUpDate, timeZone = "UTC") => {
+  const tz = resolveDisplayTimeZone(timeZone);
   const dateKey = new Date(nextFollowUpDate).toISOString().slice(0, 10);
+  const conv = zonedDateTimeToUtc({ dateStr: dateKey, timeStr: "09:00", timeZone: tz });
+  if (conv.valid) {
+    return { dateKey, dueAt: conv.date, timezone: tz };
+  }
+  const fallback = zonedDateTimeToUtc({ dateStr: dateKey, timeStr: "10:00", timeZone: tz });
+  if (fallback.valid) {
+    return { dateKey, dueAt: fallback.date, timezone: tz };
+  }
   const [y, m, d] = dateKey.split("-").map(Number);
-  return {
-    dateKey,
-    dueAt: new Date(Date.UTC(y, m - 1, d, 9, 0, 0, 0)),
-  };
+  return { dateKey, dueAt: new Date(Date.UTC(y, m - 1, d, 9, 0, 0, 0)), timezone: "UTC" };
+};
+
+const loadUserPrefs = async (ownerId, session = null) => {
+  const { User, DEFAULT_NOTIFICATION_PREFS } = require("../models/User");
+  const user = await User.findById(ownerId)
+    .select("timezone notificationPreferences")
+    .session(session || null)
+    .lean();
+  const tz = resolveDisplayTimeZone(user?.timezone);
+  const np = { ...DEFAULT_NOTIFICATION_PREFS, ...(user?.notificationPreferences || {}) };
+  return { timezone: tz, notificationPreferences: np };
 };
 
 /**
  * Idempotently creates/updates/dismisses the automatic follow-up reminder for a JobApplication.
- * Source of truth: JobApplication.nextFollowUpDate.
+ * Source of truth: JobApplication.nextFollowUpDate (date-only), anchored to 09:00 in user's saved timezone.
  * Respects existing user Completion, Dismissal, or Snooze when sourceDateKey has not changed.
  */
-const syncApplicationFollowUpReminder = async (application, session = null) => {
+const syncApplicationFollowUpReminder = async (application, session = null, options = {}) => {
   if (!application || !application._id || !application.owner) return null;
 
   const opts = session ? { session } : {};
@@ -190,7 +208,11 @@ const syncApplicationFollowUpReminder = async (application, session = null) => {
     return existing;
   }
 
-  const { dateKey, dueAt } = getFollowUpDueAtUtc(application.nextFollowUpDate);
+  const userTz = options.timeZone
+    ? resolveDisplayTimeZone(options.timeZone)
+    : (await loadUserPrefs(application.owner, session)).timezone;
+
+  const { dateKey, dueAt, timezone } = getFollowUpDueAtUtc(application.nextFollowUpDate, userTz);
   const title = `Follow up: ${application.company} (${application.role})`.slice(0, 140);
   const description = `Scheduled follow-up for your ${application.status} application at ${application.company}.`.slice(
     0,
@@ -209,7 +231,7 @@ const syncApplicationFollowUpReminder = async (application, session = null) => {
           type: "Application Follow-up",
           priority: application.status === "Interview" ? "High" : "Medium",
           dueAt,
-          timezone: "UTC",
+          timezone,
           status: "Pending",
           source: "application_followup",
           sourceDateKey: dateKey,
@@ -227,6 +249,7 @@ const syncApplicationFollowUpReminder = async (application, session = null) => {
     existing.title = title;
     existing.description = description;
     existing.dueAt = dueAt;
+    existing.timezone = timezone;
     existing.sourceDateKey = dateKey;
     existing.status = "Pending";
     existing.completedAt = null;
@@ -242,10 +265,25 @@ const syncApplicationFollowUpReminder = async (application, session = null) => {
   if (existing.status === "Dismissed" && existing.autoDismissed) {
     existing.title = title;
     existing.description = description;
+    existing.dueAt = dueAt;
+    existing.timezone = timezone;
     existing.priority = application.status === "Interview" ? "High" : existing.priority;
     existing.status = "Pending";
     existing.dismissedAt = null;
     existing.autoDismissed = false;
+    existing.version = (existing.version || 0) + 1;
+    await existing.save(opts);
+    return existing;
+  }
+
+  // User changed saved timezone preference: re-anchor pending non-snoozed follow-up cleanly
+  if (
+    existing.status === "Pending" &&
+    !existing.snoozedUntil &&
+    (existing.timezone !== timezone || existing.dueAt.getTime() !== dueAt.getTime())
+  ) {
+    existing.dueAt = dueAt;
+    existing.timezone = timezone;
     existing.version = (existing.version || 0) + 1;
     await existing.save(opts);
     return existing;
@@ -347,9 +385,21 @@ const upsertInterviewAutoReminder = async ({
     existing.version = (existing.version || 0) + 1;
     await existing.save(opts);
   } else if (existing.status === "Dismissed" && existing.autoDismissed) {
+    existing.dueAt = targetDueAt;
+    existing.description = description.slice(0, 2000);
     existing.status = "Pending";
     existing.dismissedAt = null;
     existing.autoDismissed = false;
+    existing.version = (existing.version || 0) + 1;
+    await existing.save(opts);
+  } else if (
+    existing.status === "Pending" &&
+    !existing.snoozedUntil &&
+    existing.dueAt.getTime() !== targetDueAt.getTime()
+  ) {
+    // User updated interview lead-time preference: adjust pending non-snoozed auto-reminder
+    existing.dueAt = targetDueAt;
+    existing.description = description.slice(0, 2000);
     existing.version = (existing.version || 0) + 1;
     await existing.save(opts);
   }
@@ -357,11 +407,34 @@ const upsertInterviewAutoReminder = async ({
   return existing;
 };
 
+const formatLeadLabel = (minutes) => {
+  if (minutes >= 60 && minutes % 60 === 0) {
+    const hrs = minutes / 60;
+    return `${hrs} ${hrs === 1 ? "hour" : "hours"}`;
+  }
+  return `${minutes} minutes`;
+};
+
 /**
- * Idempotently reconciles default 24h prep + 1h interview reminders for an Interview.
+ * Idempotently reconciles default/custom lead-time prep & reminder items for an Interview.
  */
-const syncInterviewReminders = async (interview, appSummary = null, session = null, now = new Date()) => {
+const syncInterviewReminders = async (
+  interview,
+  appSummary = null,
+  session = null,
+  now = new Date(),
+  options = {}
+) => {
   if (!interview || !interview._id || !interview.owner) return [];
+
+  let prepLeadMin = options.prepLeadMinutes;
+  let remLeadMin = options.reminderLeadMinutes;
+  if (prepLeadMin === undefined || remLeadMin === undefined) {
+    const { notificationPreferences } = await loadUserPrefs(interview.owner, session);
+    if (prepLeadMin === undefined) prepLeadMin = notificationPreferences.interviewPrepLeadMinutes;
+    if (remLeadMin === undefined) remLeadMin = notificationPreferences.interviewReminderLeadMinutes;
+  }
+
   const label = appSummary?.company
     ? `${appSummary.company} — ${interview.title}`
     : interview.title;
@@ -370,9 +443,9 @@ const syncInterviewReminders = async (interview, appSummary = null, session = nu
     interview,
     appSummary,
     kind: "iv-prep",
-    offsetMs: 24 * HOUR_MS,
+    offsetMs: prepLeadMin * MINUTE_MS,
     title: `Prepare for interview: ${label}`,
-    description: `Round ${interview.roundNumber || 1} (${interview.interviewType || "Interview"}) starts in 24 hours.`,
+    description: `Round ${interview.roundNumber || 1} (${interview.interviewType || "Interview"}) starts in ${formatLeadLabel(prepLeadMin)}.`,
     type: "Interview Preparation",
     priority: "High",
     now,
@@ -383,9 +456,9 @@ const syncInterviewReminders = async (interview, appSummary = null, session = nu
     interview,
     appSummary,
     kind: "iv-rem",
-    offsetMs: HOUR_MS,
+    offsetMs: remLeadMin * MINUTE_MS,
     title: `Interview starting soon: ${label}`,
-    description: `Round ${interview.roundNumber || 1} (${interview.interviewType || "Interview"}) starts in 1 hour.`,
+    description: `Round ${interview.roundNumber || 1} (${interview.interviewType || "Interview"}) starts in ${formatLeadLabel(remLeadMin)}.`,
     type: "Interview Reminder",
     priority: "High",
     now,
@@ -395,13 +468,21 @@ const syncInterviewReminders = async (interview, appSummary = null, session = nu
   return [prep, rem].filter(Boolean);
 };
 
+const isNotificationCategoryEnabled = (source, np) => {
+  if (source === "application_followup") return np.applicationFollowUps !== false;
+  if (source === "interview_prep") return np.interviewPrep !== false;
+  if (source === "interview_reminder") return np.interviewReminders !== false;
+  return np.customReminders !== false;
+};
+
 /**
  * Idempotently generates persistent in-app Notification records for due Pending reminders
- * within the 90-day retention window (preventing expired notifications from being repeatedly
- * recreated as unread) and prunes notifications older than 90 days. Safe under concurrency.
+ * within the 90-day retention window, honoring user notification delivery preferences
+ * (disabling a category never deletes reminder records), and prunes notifications >90d old.
  */
 const reconcileDueNotificationsForUser = async (ownerId, now = new Date()) => {
   const cutoff = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * DAY_MS);
+  const { notificationPreferences } = await loadUserPrefs(ownerId);
 
   const dueReminders = await Reminder.find({
     owner: ownerId,
@@ -411,7 +492,7 @@ const reconcileDueNotificationsForUser = async (ownerId, now = new Date()) => {
       { snoozedUntil: { $gte: cutoff, $lte: now } },
     ],
   })
-    .select("_id owner application interview title priority dueAt snoozedUntil")
+    .select("_id owner application interview title priority source dueAt snoozedUntil")
     .sort({ dueAt: 1 })
     .limit(50)
     .lean();
@@ -419,6 +500,10 @@ const reconcileDueNotificationsForUser = async (ownerId, now = new Date()) => {
   let createdCount = 0;
 
   for (const rem of dueReminders) {
+    if (!isNotificationCategoryEnabled(rem.source, notificationPreferences)) {
+      continue;
+    }
+
     const effective = getEffectiveDueAt(rem);
     const dedupKey = `rem-due:${rem._id}:${effective.toISOString()}`;
     const isOverdue = now.getTime() - effective.getTime() >= DAY_MS;
