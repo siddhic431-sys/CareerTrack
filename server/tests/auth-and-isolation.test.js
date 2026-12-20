@@ -1,13 +1,8 @@
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { after, before, describe, it } = require("node:test");
-const dotenv = require("dotenv");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
-
-dotenv.config({ path: path.join(__dirname, "..", ".env"), quiet: true });
-
-const hasLiveDb = Boolean(process.env.MONGO_URI && process.env.JWT_SECRET);
+const { connectIsolatedTestDb } = require("./helpers/testDb");
 
 /**
  * Minimal per-client cookie jar for testing HttpOnly cookies without external deps.
@@ -57,10 +52,10 @@ class CookieJar {
 
 describe(
   "HttpOnly cookie auth, CSRF, rotation, replay & isolation integration",
-  { skip: !hasLiveDb ? "MONGO_URI or JWT_SECRET not configured" : false },
   () => {
     let httpServer;
     let baseUrl;
+    let closeTestDb;
     const runId = Date.now();
     const userAEmail = `sec-a-${runId}@example.com`;
     const userBEmail = `sec-b-${runId}@example.com`;
@@ -103,9 +98,7 @@ describe(
     };
 
     before(async () => {
-      await mongoose.connect(process.env.MONGO_URI);
-      const { RefreshSession } = require("../models/RefreshSession");
-      await RefreshSession.init();
+      closeTestDb = await connectIsolatedTestDb("auth");
       const { createApp } = require("../server");
       const app = createApp();
       await new Promise((resolve) => {
@@ -118,33 +111,10 @@ describe(
     });
 
     after(async () => {
-      if (createdAppIds.length > 0) {
-        await mongoose.connection.collection("job_applications").deleteMany({
-          _id: { $in: createdAppIds.map((id) => new mongoose.Types.ObjectId(id)) },
-        });
-      }
-      if (createdUserIds.length > 0) {
-        const userObjIds = createdUserIds.map((id) => new mongoose.Types.ObjectId(id));
-        await mongoose.connection.collection("notifications").deleteMany({
-          owner: { $in: userObjIds },
-        });
-        await mongoose.connection.collection("reminders").deleteMany({
-          owner: { $in: userObjIds },
-        });
-        await mongoose.connection.collection("status_history").deleteMany({
-          owner: { $in: userObjIds },
-        });
-        await mongoose.connection.collection("refresh_sessions").deleteMany({
-          user: { $in: userObjIds },
-        });
-        await mongoose.connection.collection("users").deleteMany({
-          _id: { $in: userObjIds },
-        });
-      }
       if (httpServer) {
         await new Promise((resolve) => httpServer.close(resolve));
       }
-      await mongoose.connection.close();
+      if (closeTestDb) await closeTestDb();
     });
 
     it("sets Helmet headers and Cache-Control no-store on private routes", async () => {

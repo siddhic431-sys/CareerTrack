@@ -1,11 +1,6 @@
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { after, before, describe, it } = require("node:test");
-const dotenv = require("dotenv");
-const mongoose = require("mongoose");
-
-dotenv.config({ path: path.join(__dirname, "..", ".env"), quiet: true });
-const hasLiveDb = Boolean(process.env.MONGO_URI && process.env.JWT_SECRET);
+const { connectIsolatedTestDb } = require("./helpers/testDb");
 
 const {
   getIsoWeekStart,
@@ -84,10 +79,10 @@ describe("Analytics utility unit tests", () => {
 
 describe(
   "Advanced analytics API & weeklyGoal preferences integration",
-  { skip: !hasLiveDb ? "MONGO_URI or JWT_SECRET not configured" : false },
   () => {
     let httpServer;
     let baseUrl;
+    let closeTestDb;
     const runId = Date.now();
     const userAEmail = `adv-a-${runId}@example.com`;
     const userBEmail = `adv-b-${runId}@example.com`;
@@ -112,7 +107,7 @@ describe(
     };
 
     before(async () => {
-      await mongoose.connect(process.env.MONGO_URI);
+      closeTestDb = await connectIsolatedTestDb("analytics");
       const { createApp } = require("../server");
       const app = createApp({ serveClient: false });
       await new Promise((resolve) => {
@@ -124,21 +119,8 @@ describe(
     });
 
     after(async () => {
-      if (createdAppIds.length > 0) {
-        await mongoose.connection.collection("job_applications").deleteMany({
-          _id: { $in: createdAppIds.map((id) => new mongoose.Types.ObjectId(id)) },
-        });
-      }
-      if (createdUserIds.length > 0) {
-        const ids = createdUserIds.map((id) => new mongoose.Types.ObjectId(id));
-        await mongoose.connection.collection("notifications").deleteMany({ owner: { $in: ids } });
-        await mongoose.connection.collection("reminders").deleteMany({ owner: { $in: ids } });
-        await mongoose.connection.collection("status_history").deleteMany({ owner: { $in: ids } });
-        await mongoose.connection.collection("refresh_sessions").deleteMany({ user: { $in: ids } });
-        await mongoose.connection.collection("users").deleteMany({ _id: { $in: ids } });
-      }
       if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
-      await mongoose.connection.close();
+      if (closeTestDb) await closeTestDb();
     });
 
     it("rejects unauthenticated access and enforces CSRF on preference updates", async () => {

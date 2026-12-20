@@ -1,17 +1,13 @@
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { after, before, describe, it } = require("node:test");
-const dotenv = require("dotenv");
 const mongoose = require("mongoose");
+const { connectIsolatedTestDb } = require("./helpers/testDb");
 
 const {
   computeSnoozeUntil,
   deriveReminderState,
   getDayBoundsInTimeZone,
 } = require("../utils/reminders");
-
-dotenv.config({ path: path.join(__dirname, "..", ".env"), quiet: true });
-const hasLiveDb = Boolean(process.env.MONGO_URI && process.env.JWT_SECRET);
 
 describe("Reminder lifecycle, snooze & timezone utilities (offline)", () => {
   it("categorizes Overdue, Due Today, Upcoming, Snoozed, Completed & Dismissed in Asia/Kolkata and America/New_York", () => {
@@ -103,10 +99,10 @@ class CookieJar {
 
 describe(
   "Reminders, auto-sync, notifications, isolation & cascade delete integration",
-  { skip: !hasLiveDb ? "MONGO_URI or JWT_SECRET not configured" : false },
   () => {
     let httpServer;
     let baseUrl;
+    let closeTestDb;
     const runId = Date.now();
     const userAEmail = `rem-a-${runId}@example.com`;
     const userBEmail = `rem-b-${runId}@example.com`;
@@ -130,12 +126,7 @@ describe(
     };
 
     before(async () => {
-      await mongoose.connect(process.env.MONGO_URI);
-      const { Reminder } = require("../models/Reminder");
-      const { Notification } = require("../models/Notification");
-      const { Interview } = require("../models/Interview");
-      const { StatusHistory } = require("../models/StatusHistory");
-      await Promise.all([Reminder.init(), Notification.init(), Interview.init(), StatusHistory.init()]);
+      closeTestDb = await connectIsolatedTestDb("reminders");
       const { createApp } = require("../server");
       const app = createApp({ serveClient: false });
       await new Promise((resolve) => {
@@ -147,18 +138,8 @@ describe(
     });
 
     after(async () => {
-      const userObjIds = createdUserIds.map((id) => new mongoose.Types.ObjectId(id));
-      if (userObjIds.length > 0) {
-        await mongoose.connection.collection("notifications").deleteMany({ owner: { $in: userObjIds } });
-        await mongoose.connection.collection("reminders").deleteMany({ owner: { $in: userObjIds } });
-        await mongoose.connection.collection("interviews").deleteMany({ owner: { $in: userObjIds } });
-        await mongoose.connection.collection("status_history").deleteMany({ owner: { $in: userObjIds } });
-        await mongoose.connection.collection("job_applications").deleteMany({ owner: { $in: userObjIds } });
-        await mongoose.connection.collection("refresh_sessions").deleteMany({ user: { $in: userObjIds } });
-        await mongoose.connection.collection("users").deleteMany({ _id: { $in: userObjIds } });
-      }
       if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
-      await mongoose.connection.close();
+      if (closeTestDb) await closeTestDb();
     });
 
     it("enforces authentication and CSRF on reminder and notification endpoints", async () => {

@@ -4,7 +4,7 @@
   "description": "CareerTrack Job Application Tracker backend API",
   "main": "server.js",
   "scripts": {
-    "test": "node --test tests/*.test.js",
+    "test": "node --test --test-concurrency=2 tests/*.test.js",
     "start": "node server.js",
     "dev": "nodemon server.js"
   },
@@ -24,6 +24,7 @@
     "mongoose": "^9.13.6"
   },
   "devDependencies": {
+    "mongodb-memory-server": "^12.1.0",
     "nodemon": "^3.1.14"
   }
 }

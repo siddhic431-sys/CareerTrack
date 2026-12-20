@@ -1,11 +1,7 @@
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { after, before, describe, it } = require("node:test");
-const dotenv = require("dotenv");
 const mongoose = require("mongoose");
-
-dotenv.config({ path: path.join(__dirname, "..", ".env"), quiet: true });
-const hasLiveDb = Boolean(process.env.MONGO_URI && process.env.JWT_SECRET);
+const { connectIsolatedTestDb } = require("./helpers/testDb");
 
 class CookieJar {
   constructor() {
@@ -35,10 +31,10 @@ class CookieJar {
 
 describe(
   "Kanban board, optimistic concurrency & status transition history",
-  { skip: !hasLiveDb ? "MONGO_URI or JWT_SECRET not configured" : false },
   () => {
     let httpServer;
     let baseUrl;
+    let closeTestDb;
     const runId = Date.now();
     const userAEmail = `kb-a-${runId}@example.com`;
     const userBEmail = `kb-b-${runId}@example.com`;
@@ -63,11 +59,7 @@ describe(
     };
 
     before(async () => {
-      await mongoose.connect(process.env.MONGO_URI);
-      const { StatusHistory } = require("../models/StatusHistory");
-      const { Reminder } = require("../models/Reminder");
-      const { Notification } = require("../models/Notification");
-      await Promise.all([StatusHistory.init(), Reminder.init(), Notification.init()]);
+      closeTestDb = await connectIsolatedTestDb("kanban");
       const { createApp } = require("../server");
       const app = createApp({ serveClient: false });
       await new Promise((resolve) => {
@@ -79,31 +71,8 @@ describe(
     });
 
     after(async () => {
-      const appObjIds = createdAppIds.map((id) => new mongoose.Types.ObjectId(id));
-      const userObjIds = createdUserIds.map((id) => new mongoose.Types.ObjectId(id));
-      if (appObjIds.length > 0) {
-        await mongoose.connection.collection("status_history").deleteMany({
-          application: { $in: appObjIds },
-        });
-        await mongoose.connection.collection("job_applications").deleteMany({
-          _id: { $in: appObjIds },
-        });
-      }
-      if (userObjIds.length > 0) {
-        await mongoose.connection.collection("notifications").deleteMany({ owner: { $in: userObjIds } });
-        await mongoose.connection.collection("reminders").deleteMany({ owner: { $in: userObjIds } });
-        await mongoose.connection.collection("status_history").deleteMany({
-          owner: { $in: userObjIds },
-        });
-        await mongoose.connection.collection("refresh_sessions").deleteMany({
-          user: { $in: userObjIds },
-        });
-        await mongoose.connection.collection("users").deleteMany({
-          _id: { $in: userObjIds },
-        });
-      }
       if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
-      await mongoose.connection.close();
+      if (closeTestDb) await closeTestDb();
     });
 
     it("protects board, status, and history endpoints with auth & CSRF", async () => {
